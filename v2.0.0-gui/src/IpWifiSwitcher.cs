@@ -79,6 +79,9 @@ namespace IpWifiSwitcher
         [DllImport("iphlpapi.dll", ExactSpelling = true)]
         private static extern int SendARP(int DestIP, int SrcIP, byte[] pMacAddr, ref int PhyAddrLen);
 
+        [DllImport("kernel32.dll")]
+        private static extern int GetConsoleOutputCP();
+
         private bool loading = true;
         private bool busy = false;
         private Settings settings = new Settings();
@@ -431,6 +434,13 @@ namespace IpWifiSwitcher
                 RedirectStandardError = true,
                 CreateNoWindow = true
             };
+            try
+            {
+                Encoding enc = Encoding.GetEncoding(GetConsoleOutputCP());
+                psi.StandardOutputEncoding = enc;
+                psi.StandardErrorEncoding = enc;
+            }
+            catch { psi.StandardOutputEncoding = Encoding.Default; psi.StandardErrorEncoding = Encoding.Default; }
             using (var p = Process.Start(psi))
             {
                 string o = p.StandardOutput.ReadToEnd();
@@ -450,18 +460,45 @@ namespace IpWifiSwitcher
         }
 
         // ---------- IP 配置 ----------
+        private static bool IsAlreadyDhcp(string adapter)
+        {
+            var a = GetAdapters().FirstOrDefault(n => n.Name == adapter);
+            return a != null && IsDhcp(a);
+        }
+
+        private static bool IsAlreadyStatic(string adapter, string ip, string mask)
+        {
+            var a = GetAdapters().FirstOrDefault(n => n.Name == adapter);
+            if (a == null || IsDhcp(a)) return false;
+            try
+            {
+                foreach (var ua in a.GetIPProperties().UnicastAddresses)
+                    if (ua.Address.ToString() == ip && ua.IPv4Mask != null && ua.IPv4Mask.ToString() == mask) return true;
+            }
+            catch { }
+            return false;
+        }
+
         private static void SetDhcp(string adapter)
         {
-            var r1 = Netsh("interface ipv4 set address name=" + Q(adapter) + " source=dhcp");
-            if (r1.Code != 0) throw new Exception("设置 DHCP IP 失败：" + r1.Output.Trim());
+            if (!IsAlreadyDhcp(adapter))
+            {
+                var r1 = Netsh("interface ipv4 set address name=" + Q(adapter) + " source=dhcp");
+                if (r1.Code != 0 && !IsAlreadyDhcp(adapter))
+                    throw new Exception("设置 DHCP IP 失败：" + r1.Output.Trim());
+            }
             Netsh("interface ipv4 set dnsservers name=" + Q(adapter) + " source=dhcp");
         }
 
         private static void SetStatic(string adapter, string ip, string mask, string gateway)
         {
-            string gw = string.IsNullOrEmpty(gateway) ? "none" : gateway;
-            var r1 = Netsh(string.Format("interface ipv4 set address name={0} source=static address={1} mask={2} gateway={3}", Q(adapter), ip, mask, gw));
-            if (r1.Code != 0) throw new Exception("设置静态 IP 失败：" + r1.Output.Trim());
+            if (!IsAlreadyStatic(adapter, ip, mask))
+            {
+                string gw = string.IsNullOrEmpty(gateway) ? "none" : gateway;
+                var r1 = Netsh(string.Format("interface ipv4 set address name={0} source=static address={1} mask={2} gateway={3}", Q(adapter), ip, mask, gw));
+                if (r1.Code != 0 && !IsAlreadyStatic(adapter, ip, mask))
+                    throw new Exception("设置静态 IP 失败：" + r1.Output.Trim());
+            }
             Netsh("interface ipv4 set dnsservers name=" + Q(adapter) + " source=dhcp");
         }
 
@@ -600,6 +637,11 @@ namespace IpWifiSwitcher
         {
             var entry = settings.GetEntry("上网", settings.Wifi1);
             if (entry == null) { Log("尚未绑定上网 WiFi，请在下方选择一个上网类 WiFi 并点「应用绑定」"); return; }
+            if (GetCurrentSsid() == entry.Ssid && IsAlreadyDhcp(settings.Adapter))
+            {
+                Log("当前已经是目标状态：" + entry.Ssid + " + 自动获取 IP/DNS，无需切换。");
+                return;
+            }
             SetBusy(true);
             var st = CaptureNetState(settings.Adapter);
             try
@@ -631,6 +673,11 @@ namespace IpWifiSwitcher
             if (entry == null) { Log("尚未绑定局域网 WiFi，请在下方选择一个局域网 WiFi 并点「应用绑定」"); return; }
             if (!IsValidIPv4(entry.Ip)) { Log("库里的 IP 不合法：" + entry.Ip); return; }
             if (MaskToPrefix(entry.Mask) < 0) { Log("库里的子网掩码不合法：" + entry.Mask); return; }
+            if (GetCurrentSsid() == entry.Ssid && IsAlreadyStatic(settings.Adapter, entry.Ip, entry.Mask))
+            {
+                Log("当前已经是目标状态：" + entry.Ssid + " + " + entry.Ip + "/" + entry.Mask + "，无需切换。");
+                return;
+            }
             SetBusy(true);
             var st = CaptureNetState(settings.Adapter);
             try
