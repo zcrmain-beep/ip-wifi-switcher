@@ -1,0 +1,23 @@
+IP + WiFi 一键切换（PowerShell 命令行版 v1.0.0）
+==============================================
+
+双击「一键切换IP.bat」（会自动请求管理员权限），出现菜单：
+
+  [1] 上网 WiFi：自动获取 IP/DNS + 连当前绑定的上网 WiFi
+  [2] 局域网 WiFi：按该 WiFi 自己的 IP/掩码 + 连当前绑定的局域网 WiFi
+  [3] 修改 WiFi 库（打开 wifi-library.ini）
+  [4] 切换预设（编号或 WiFi 名字，绑定到 1 或 2）
+  [5] 选择网卡（列出所有网卡，编号或名字）
+  [6] IP 冲突检测（预检+复检）开 / 关
+
+  TAB 刷新，ESC 退出；执行完约 2 秒自动回菜单。
+
+配置：
+  ip-config.ini     Adapter / Wifi1 / Wifi2 / ConflictCheck
+  wifi-library.ini  [INTERNET] 名字 | 密码
+                    [LAN]      名字 | 密码 | IP | 子网掩码
+
+安全：连上目标 WiFi 后先 ARP 预检 IP 冲突，通过才设静态 IP，再复检；
+任一步失败自动回滚。库密码与系统保存配置不同时自动同步（802.1X 不覆盖）。
+
+图形界面版见本仓库 v2.0.0-gui/ 目录或 Release v2.0.0。
