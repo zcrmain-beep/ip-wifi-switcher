@@ -115,16 +115,32 @@ namespace IpWifiSwitcher
     internal sealed class StatusCard : ThemedBase
     {
         public StatusInfo Info = new StatusInfo();
+        public readonly IconButton CaptureButton;
 
         public StatusCard()
         {
             Height = UiKit.S(86);
             AccessibleRole = AccessibleRole.StaticText;
+            CaptureButton = new IconButton(UiIcon.Plus, false, "将当前 WiFi 写入库");
+            CaptureButton.Height = UiKit.S(28);
+            CaptureButton.Width = UiKit.S(28);
+            Controls.Add(CaptureButton);
         }
 
         public void SetInfo(StatusInfo info)
         {
             Info = info ?? new StatusInfo();
+            Invalidate();
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (CaptureButton == null) return;
+            float padX = UiKit.SF(18);
+            float innerW = Width - 2f * padX;
+            float x2 = padX + (float)(innerW * 0.45); // 当前 WiFi 列右边界
+            CaptureButton.Bounds = new Rectangle((int)(x2 - UiKit.S(28) - UiKit.S(6)), UiKit.S(32), UiKit.S(28), UiKit.S(28));
             Invalidate();
         }
 
@@ -175,7 +191,7 @@ namespace IpWifiSwitcher
                 else if (i == 1)
                 {
                     UiKit.Text(g, Info.WifiValue, UiKit.FontBodyStrong, p.TextPrimary,
-                        new RectangleF(cellX, valueY, cellW, UiKit.SF(24)),
+                        new RectangleF(cellX, valueY, Math.Max(0f, cellW - UiKit.SF(34)), UiKit.SF(24)),
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
                     UiKit.Text(g, Info.WifiSub, UiKit.FontSmall, p.TextCaption,
                         new RectangleF(cellX, subY, cellW, UiKit.SF(16)),

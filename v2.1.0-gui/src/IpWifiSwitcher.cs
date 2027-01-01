@@ -83,6 +83,14 @@ namespace IpWifiSwitcher
         public string Error = "";
     }
 
+    internal class CaptureResult
+    {
+        public bool IsLan;
+        public WifiEntry Entry;
+        public string PasswordNote = "";
+        public string DnsNote = "";
+    }
+
     internal static class ConfigStore
     {
         private static readonly UTF8Encoding Utf8Bom = new UTF8Encoding(true);
@@ -200,6 +208,27 @@ namespace IpWifiSwitcher
         {
             try { return File.Exists(wifiLibPath) ? File.GetLastWriteTimeUtc(wifiLibPath) : DateTime.MinValue; }
             catch { return DateTime.MinValue; }
+        }
+
+        // 首次运行时从脱敏模板生成正式 ini；正式 ini 被 .gitignore 忽略，避免误提交真实密码
+        public static void EnsureConfigs(string configPath, string wifiLibPath)
+        {
+            try
+            {
+                string configDir = Path.GetDirectoryName(configPath);
+                string libDir = Path.GetDirectoryName(wifiLibPath);
+                if (!File.Exists(configPath))
+                {
+                    string example = Path.Combine(configDir, "ip-config.example.ini");
+                    if (File.Exists(example)) File.Copy(example, configPath);
+                }
+                if (!File.Exists(wifiLibPath))
+                {
+                    string example = Path.Combine(libDir, "wifi-library.example.ini");
+                    if (File.Exists(example)) File.Copy(example, wifiLibPath);
+                }
+            }
+            catch { }
         }
 
         public static void ValidateEntry(WifiEntry e)
@@ -602,6 +631,57 @@ namespace IpWifiSwitcher
                 }
             }
             catch { return false; }
+        }
+
+        // 采集当前连接的 WiFi：SSID / 密码 / 按 DHCP 或静态 IP 分流，DNS 不写库（格式不支持）
+        public static CaptureResult CaptureCurrentWifi(string adapter)
+        {
+            WifiProbeResult probe = ProbeWifi(adapter);
+            if (!probe.Ok) throw new Exception(WifiHint(probe.Error));
+            if (string.IsNullOrEmpty(probe.Ssid)) throw new Exception("当前没有连接 WiFi，无法采集。");
+
+            NetworkInterface ni = GetAdapter(adapter);
+            if (ni == null) throw new Exception("找不到网卡：" + adapter);
+            bool dhcp = IsDhcp(ni);
+
+            string password = "";
+            string note = "";
+            string key; bool enterprise, hasKey, plaintext, openNetwork;
+            if (TryGetWlanProfileInfo(adapter, probe.Ssid, out key, out enterprise, out hasKey, out plaintext, out openNetwork))
+            {
+                if (enterprise) note = "企业版 802.1X，密码留空（切换时复用系统配置）";
+                else if (openNetwork) note = "开放网络，无需密码";
+                else if (plaintext && hasKey) password = key ?? "";
+                else note = "系统加密保存的密钥无法读取，密码留空";
+            }
+            else note = "无法读取系统保存的密码，密码留空";
+
+            var res = new CaptureResult();
+            res.PasswordNote = note;
+            res.Entry = new WifiEntry { Ssid = probe.Ssid, Password = password, Category = dhcp ? "上网" : "局域网" };
+            if (!dhcp)
+            {
+                string ip = "", mask = "";
+                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                    if (ua.Address.ToString().StartsWith("169.254.")) continue;
+                    if (ua.IPv4Mask == null) continue;
+                    ip = ua.Address.ToString();
+                    mask = ua.IPv4Mask.ToString();
+                    break;
+                }
+                if (string.IsNullOrEmpty(ip) || string.IsNullOrEmpty(mask))
+                    throw new Exception("当前网卡没有可用的静态 IPv4 地址 / 掩码，无法采集。");
+                res.Entry.Ip = ip;
+                res.Entry.Mask = mask;
+                res.IsLan = true;
+            }
+
+            bool dnsStatic = false;
+            if (TryGetDnsMode(ni, out dnsStatic) && dnsStatic)
+                res.DnsNote = "DNS 为手动配置，库格式不支持保存，未写入";
+            return res;
         }
 
         private static void SetStaticDns(string adapter, List<string> dns)

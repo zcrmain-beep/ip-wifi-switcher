@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace IpWifiSwitcher
 {
-    internal enum UiIcon { Copy, Trash, Eye, EyeOff, Warning, Close }
+    internal enum UiIcon { Copy, Trash, Eye, EyeOff, Warning, Close, Plus }
 
     internal static class UiIcons
     {
@@ -99,6 +99,14 @@ namespace IpWifiSwitcher
                         {
                             g.DrawLine(pen, 6f, 6f, 18f, 18f);
                             g.DrawLine(pen, 18f, 6f, 6f, 18f);
+                            break;
+                        }
+                        case UiIcon.Plus:
+                        {
+                            using (GraphicsPath plusBox = UiKit.RoundRect(new RectangleF(4f, 4f, 16f, 16f), 4f))
+                                g.DrawPath(pen, plusBox);
+                            g.DrawLine(pen, 8f, 12f, 16f, 12f);
+                            g.DrawLine(pen, 12f, 8f, 12f, 16f);
                             break;
                         }
                     }

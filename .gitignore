@@ -1,0 +1,13 @@
+# 本地真实配置（含明文 WiFi 密码），绝不提交到版本库
+wifi-library.ini
+ip-config.ini
+
+# 备份与临时文件
+wifi-library-backup-*.ini
+*.tmp-*
+*.bak
+
+# 编译中间产物
+obj/
+bin/
+*.pdb

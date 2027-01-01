@@ -5,18 +5,22 @@ Windows 下按「上网 / 局域网」两类预设一键切换 **IP 地址、DNS
 
 | 版本 | 目录 | 形态 | 运行要求 |
 |---|---|---|---|
-| **v2.1.0（推荐）** | `v2.1.0-gui/` | C# WinForms 单文件 exe（约 110 KB，无常驻进程） | Windows 10 / 11（自带 .NET Framework 4.x）；Windows 7 / 8.1 需先安装 .NET Framework 4.0 或更高版本 |
+| **v2.1.4（推荐）** | `v2.1.0-gui/` | C# WinForms 单文件 exe（约 150 KB，无常驻进程） | Windows 10 / 11（自带 .NET Framework 4.x）；Windows 7 / 8.1 需先安装 .NET Framework 4.0 或更高版本 |
 | **v1.0.0（命令行版）** | `v1.0.0-cli/` | PowerShell 控制台菜单 | Windows 8 / 8.1 / 10 / 11 + PowerShell 5.1（依赖 NetAdapter / NetTCPIP 模块） |
 
-两版共用同一套 `ip-config.ini` 与 `wifi-library.ini`。
-v2.1.0 的界面视觉参照 DeepSeek Harness（DSH）的浅色 / 深色设计 token 重做：中性分层、细描边、圆角、系统字体与纯色状态标签；没有引入任何 UI 框架或第三方库，仍然是单文件 exe。
+两版共用同一套 `ip-config.ini` 与 `wifi-library.ini`。正式 ini 含明文 WiFi 密码，已被 `.gitignore` 忽略；首次运行时自动从同目录的 `*.example.ini` 脱敏模板复制生成。仓库只保留本 README、内置 F1 帮助与审计报告 `docs/AUDIT.md`，不附带分散的 txt 说明。
+界面视觉参照 DeepSeek Harness（DSH）的浅色 / 深色设计 token 重做：中性分层、细描边、统一圆角、系统字体与纯色状态标签；没有引入任何 UI 框架或第三方库，仍然是单文件 exe。
 
-## 界面（v2.1.0）
+## 界面（v2.1.4）
 
 ![深色界面](docs/screenshots/main-dark.png)
 
 - **浅色 / 深色 / 跟随系统** 三档外观，右上角切换，保存到 `ip-config.ini` 的 `Theme`。
 - 顶部状态卡：目标网卡、当前 WiFi、IPv4 模式、IPv4 地址 / DNS。
+- **采集当前 WiFi 入库**：状态卡「当前 WiFi」右侧的 `+` 图标按钮，把当前已连接的 WiFi 按实际网络状态写入库：
+  - 自动获取 IP（DHCP）→ `[INTERNET] 名字 | 密码`；手动静态 IP → `[LAN] 名字 | 密码 | IP | 子网掩码`。
+  - 同名条目自动覆盖，并同步更新 ① / ② 绑定；密码优先读取系统明文配置，企业版 / 开放网络 / 加密密钥不可读时留空并日志提示。
+  - DNS 不写入库（库格式无 DNS 字段）；检测到手动 DNS 时仅在日志提示。
 - **上网模式 / 局域网模式** 两张卡片点一下即切换；已经处于的状态会标「当前」。
 - **连接设置**：上网 WiFi、局域网 WiFi、目标网卡在下拉里选择即保存；IP 冲突检测为开关。
 - 活动日志显示过程、失败原因与回滚结果；点「**管理 WiFi 库…**」打开内置管理窗口，不再需要外部记事本。
@@ -46,7 +50,7 @@ v2.1.0 的界面视觉参照 DeepSeek Harness（DSH）的浅色 / 深色设计 t
 
 ## 配置文件
 
-两个 ini 文件放在 exe / ps1 同目录。仓库里的示例均为脱敏占位值。
+两个 ini 文件放在 exe / ps1 同目录。仓库里的 `*.example.ini` 均为脱敏占位模板，首次运行会自动复制成正式 ini；正式 ini 被 `.gitignore` 忽略，不会随提交上传。
 
 ```ini
 ;; ip-config.ini —— 绑定与开关（GUI 会自动维护）
@@ -74,7 +78,6 @@ Your-Device-WiFi | your-device-password | 192.168.0.64 | 255.255.255.0
 ## 使用
 
 - **GUI 版**：双击 `v2.1.0-gui\IP切换.exe` 或 `一键切换IP.bat`，UAC 点「是」；在「连接设置」里选好 WiFi / 网卡，然后点「上网模式」或「局域网模式」卡片。按 `F1` 查看内置帮助（含权限、回滚与限制说明）。
-  - 详细说明：[v2.1.0-gui/使用说明.txt](v2.1.0-gui/使用说明.txt)、[v2.1.0-gui/在新电脑上使用.txt](v2.1.0-gui/在新电脑上使用.txt)。
 - **CLI 版**：双击 `v1.0.0-cli\一键切换IP.bat`，按菜单 1–6 操作；TAB 刷新，Esc 退出。
 
 ## 从源码编译 GUI

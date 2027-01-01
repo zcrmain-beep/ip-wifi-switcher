@@ -51,6 +51,14 @@ try { Assert-WifiReadable } catch {
 }
 
 function Read-Settings {
+    if (-not (Test-Path -LiteralPath $ConfigPath)) {
+        $ex = Join-Path $Root 'ip-config.example.ini'
+        if (Test-Path -LiteralPath $ex) { Copy-Item -LiteralPath $ex -Destination $ConfigPath }
+    }
+    if (-not (Test-Path -LiteralPath $WifiLibPath)) {
+        $ex = Join-Path $Root 'wifi-library.example.ini'
+        if (Test-Path -LiteralPath $ex) { Copy-Item -LiteralPath $ex -Destination $WifiLibPath }
+    }
     $cfg = [ordered]@{ Adapter = 'WLAN'; Wifi1 = ''; Wifi2 = ''; ConflictCheck = '1' }
     if (Test-Path -LiteralPath $ConfigPath) {
         foreach ($line in ((Read-TextSmart $ConfigPath) -split "`r?`n")) {

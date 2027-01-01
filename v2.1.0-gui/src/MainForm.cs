@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
 using System.Net.NetworkInformation;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -40,6 +41,7 @@ namespace IpWifiSwitcher
             string dir = Application.StartupPath;
             ConfigPath = Path.Combine(dir, "ip-config.ini");
             WifiLibPath = Path.Combine(dir, "wifi-library.ini");
+            ConfigStore.EnsureConfigs(ConfigPath, WifiLibPath);
 
             UiKit.Initialize();
             ThemeManager.Apply(ConfigStore.ReadThemePreference(ConfigPath));
@@ -79,6 +81,8 @@ namespace IpWifiSwitcher
             Controls.Add(themeSeg);
 
             statusCard = new StatusCard();
+            statusCard.CaptureButton.Click += CaptureWifi_Click;
+            statusCard.CaptureButton.SetToolTip(new ToolTip(), "将当前 WiFi 写入库");
             Controls.Add(statusCard);
 
             internetCard = new ModeCard();
@@ -559,6 +563,8 @@ namespace IpWifiSwitcher
             logCard.EditButton.Enabled = !busy;
             logCard.HelpButton.Enabled = !busy;
             themeSeg.Enabled = !busy;
+            statusCard.CaptureButton.Enabled = !busy && cfgOk && !string.IsNullOrEmpty(statusCard.Info.WifiValue)
+                && statusCard.Info.WifiValue != "无法读取";
         }
 
         private void SetBusy(bool value)
@@ -775,6 +781,33 @@ namespace IpWifiSwitcher
         }
 
         // ---------- WiFi 库编辑与帮助 ----------
+
+        private void CaptureWifi_Click(object sender, EventArgs e)
+        {
+            if (busy || !cfgOk) return;
+            try
+            {
+                CaptureResult cap = NetOps.CaptureCurrentWifi(settings.Adapter);
+                Settings fresh = ConfigStore.Read(ConfigPath, WifiLibPath);
+                var table = cap.IsLan ? fresh.Lan : fresh.Internet;
+                var other = cap.IsLan ? fresh.Internet : fresh.Lan;
+                bool replaced = table.ContainsKey(cap.Entry.Ssid);
+                bool moved = other.Remove(cap.Entry.Ssid);
+                ConfigStore.ValidateEntry(cap.Entry);
+                table[cap.Entry.Ssid] = cap.Entry;
+                if (cap.IsLan) fresh.Wifi2 = cap.Entry.Ssid;
+                else fresh.Wifi1 = cap.Entry.Ssid;
+                ConfigStore.SaveLibrary(WifiLibPath, fresh.Internet.Values.ToList(), fresh.Lan.Values.ToList());
+                ConfigStore.Save(ConfigPath, fresh);
+                LoadSettingsAndRefresh(true);
+                string slot = cap.IsLan ? "② 局域网" : "① 上网";
+                Log((replaced ? "已更新" : (moved ? "已移动" : "已采集")) + "「" + cap.Entry.Ssid + "」→ " + slot +
+                    (cap.IsLan ? " (" + cap.Entry.Ip + " / " + cap.Entry.Mask + ")" : "") + "，绑定已同步。");
+                if (!string.IsNullOrEmpty(cap.PasswordNote)) Log(cap.PasswordNote);
+                if (!string.IsNullOrEmpty(cap.DnsNote)) Log(cap.DnsNote);
+            }
+            catch (Exception ex) { Log("采集当前 WiFi 失败：" + ex.Message); }
+        }
 
         private void EditLib_Click(object sender, EventArgs e)
         {
