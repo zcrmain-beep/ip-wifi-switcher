@@ -199,7 +199,7 @@ namespace IpWifiSwitcher
                 "· wifi-library.ini 里密码为明文保存，请勿外发。\r\n" +
                 "· 支持 Windows 10 / 11（自带 .NET Framework 4.x）；Windows 7 / 8.1 需先安装 .NET Framework 4.0 以上。\r\n" +
                 "· 命令行版 v1 需要 PowerShell 5.1 与 Windows 8 以上的 NetAdapter / NetTCPIP 模块。\r\n\r\n" +
-                "项目与作者：zcrmain-beep / ip-wifi-switcher（MIT License）";
+                "项目与作者：zcrmain-beep / ip-wifi-switcher（CC BY-NC-SA 4.0，禁止商用）";
         }
     }
 }
