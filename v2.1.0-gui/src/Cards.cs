@@ -316,8 +316,8 @@ namespace IpWifiSwitcher
             EditButton = new TextButton();
             EditButton.OnCard = true;
             EditButton.Kind = TextButtonStyle.Outline;
-            EditButton.Text = "编辑 WiFi 库";
-            EditButton.AccessibleName = "编辑 WiFi 库";
+            EditButton.Text = "管理 WiFi 库…";
+            EditButton.AccessibleName = "管理 WiFi 库";
             EditButton.Height = UiKit.S(28);
 
             HelpButton = new TextButton();

@@ -32,10 +32,6 @@ namespace IpWifiSwitcher
         private ToggleRow conflictRow;
         private LogCard logCard;
         private ThemeSegmented themeSeg;
-        private System.Windows.Forms.Timer libTimer;
-        private DateTime libMtime;
-        private DateTime libWatchUntil;
-        private bool libWatching;
         private HelpForm activeHelp;
         private Icon appIcon;
 
@@ -67,10 +63,6 @@ namespace IpWifiSwitcher
             catch { }
 
             BuildUi();
-
-            libTimer = new System.Windows.Forms.Timer();
-            libTimer.Interval = 1200;
-            libTimer.Tick += LibTimer_Tick;
 
             Shown += MainForm_Shown;
             Activated += MainForm_Activated;
@@ -238,7 +230,7 @@ namespace IpWifiSwitcher
             UiKit.Text(g, ver, UiKit.FontSmall, p.TextCaption,
                 new RectangleF(padX + contentW - verW, footerTop, verW, UiKit.S(18)),
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-            UiKit.Text(g, "ESC 关闭  ·  F1 帮助  ·  F5 刷新  ·  修改 wifi-library.ini 后保存自动刷新",
+            UiKit.Text(g, "ESC 关闭  ·  F1 帮助  ·  F5 刷新  ·  在「管理 WiFi 库…」中编辑条目与绑定",
                 UiKit.FontSmall, p.TextCaption,
                 new RectangleF(padX, footerTop, Math.Max(0, contentW - verW - UiKit.S(16)), UiKit.S(18)),
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
@@ -286,7 +278,6 @@ namespace IpWifiSwitcher
         {
             base.OnFormClosed(e);
             try { SystemEvents.UserPreferenceChanged -= UserPreferenceChanged; } catch { }
-            try { if (libTimer != null) { libTimer.Stop(); libTimer.Dispose(); } } catch { }
             try { if (appIcon != null) appIcon.Dispose(); } catch { }
         }
 
@@ -377,10 +368,6 @@ namespace IpWifiSwitcher
                 RefreshStatus();
                 cfgOk = true;
                 lastLoadError = null;
-                if (libWatching)
-                {
-                    try { libMtime = File.GetLastWriteTimeUtc(WifiLibPath); } catch { }
-                }
                 return true;
             }
             catch (Exception ex)
@@ -794,38 +781,18 @@ namespace IpWifiSwitcher
             if (busy) return;
             try
             {
-                libMtime = File.Exists(WifiLibPath) ? File.GetLastWriteTimeUtc(WifiLibPath) : DateTime.MinValue;
-                libWatchUntil = DateTime.Now.AddMinutes(15);
-                libWatching = true;
-                Process.Start(new ProcessStartInfo("notepad.exe", "\"" + WifiLibPath + "\"") { UseShellExecute = true });
-                if (!libTimer.Enabled) libTimer.Start();
-                Log("已打开 WiFi 库，保存后自动刷新...");
-            }
-            catch (Exception ex) { Log("打开 WiFi 库失败：" + ex.Message); }
-        }
-
-        private void LibTimer_Tick(object sender, EventArgs e)
-        {
-            if (!libWatching) { libTimer.Stop(); return; }
-            if (busy) return;
-            if (DateTime.Now > libWatchUntil) { libWatching = false; libTimer.Stop(); return; }
-            try
-            {
-                if (!File.Exists(WifiLibPath)) return;
-                DateTime now = File.GetLastWriteTimeUtc(WifiLibPath);
-                if (now != libMtime)
+                Settings snapshot = ConfigStore.Read(ConfigPath, WifiLibPath);
+                using (var dlg = new WifiLibraryForm(snapshot, ConfigPath, WifiLibPath))
                 {
-                    libMtime = now;
-                    bool ok = LoadSettingsAndRefresh(true);
-                    if (ok) Log("检测到 WiFi 库已保存，已刷新。");
+                    dlg.ShowDialog(this);
+                    if (dlg.Saved)
+                    {
+                        bool ok = LoadSettingsAndRefresh(true);
+                        Log(ok ? "WiFi 库已保存并刷新。" : "WiFi 库已保存，但刷新配置失败，请点「刷新」。");
+                    }
                 }
             }
-            catch (Exception ex)
-            {
-                libWatching = false;
-                libTimer.Stop();
-                Log("WiFi 库监视已停止：" + ex.Message);
-            }
+            catch (Exception ex) { Log("打开 WiFi 库管理失败：" + ex.Message); }
         }
 
         private void Help_Click(object sender, EventArgs e) { if (!busy) ShowHelp(); }

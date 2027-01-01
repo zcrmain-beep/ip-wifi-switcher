@@ -494,7 +494,7 @@ namespace IpWifiSwitcher
         }
     }
 
-    internal enum TextButtonStyle { Ghost, Outline, Link }
+    internal enum TextButtonStyle { Ghost, Outline, Link, Primary }
 
     internal sealed class TextButton : ClickableControl
     {
@@ -528,6 +528,16 @@ namespace IpWifiSwitcher
             bool hover = Hover && Enabled, press = Pressed && Enabled;
             float radius = UiKit.SF(Kind == TextButtonStyle.Link ? 6 : 9);
             RectangleF r = new RectangleF(UiKit.SF(0.5f), UiKit.SF(0.5f), Width - UiKit.SF(1), Height - UiKit.SF(1));
+            if (Kind == TextButtonStyle.Primary)
+            {
+                UiKit.FillRound(g, r, radius, !Enabled ? p.BorderField : (press ? p.PrimaryHover : (hover ? p.PrimaryHover : p.PrimaryFill)));
+                UiKit.Text(g, Text, UiKit.FontButton, !Enabled ? p.TextDisabled : p.TextOnPrimary,
+                    new RectangleF(0, 0, Width, Height),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+                if (ShowFocusRing)
+                    UiKit.StrokeRound(g, UiKit.Inset(r, UiKit.SF(2)), Math.Max(0f, radius - UiKit.SF(2)), p.Focus, UiKit.SF(2));
+                return;
+            }
             Color fg = !Enabled ? p.TextDisabled : (Kind == TextButtonStyle.Link ? p.Accent : (hover || press ? p.TextPrimary : p.TextSecondary));
             if (hover || press)
             {

@@ -167,12 +167,13 @@ namespace IpWifiSwitcher
                 "3. 点「上网模式」或「局域网模式」：\r\n" +
                 "   · 上网模式：连接上网 WiFi，把目标网卡设为自动获取 IP 与 DNS。\r\n" +
                 "   · 局域网模式：连接局域网 WiFi，按库中的 IP / 掩码设置静态地址，并做 ARP 冲突探测。\r\n" +
-                "4. 右上角切换 浅色 / 深色 / 跟随系统；ESC 关闭，F1 帮助，F5 刷新。\r\n\r\n" +
+                "4. 点「管理 WiFi 库…」可新增 / 编辑 / 删除 WiFi、设置 ① / ② 绑定、导出备份或导入文件，点「完成」一次保存。\r\n" +
+                "5. 右上角切换 浅色 / 深色 / 跟随系统；ESC 关闭，F1 帮助，F5 刷新。\r\n\r\n" +
                 "【配置文件（与 exe 同目录）】\r\n" +
-                "wifi-library.ini —— WiFi 库，纯数据：\r\n" +
+                "wifi-library.ini —— WiFi 库，由「管理 WiFi 库…」窗口维护，保持与原命令行版相同的纯数据格式：\r\n" +
                 "  [INTERNET]  名字 | 密码                   可上网，统一使用 DHCP\r\n" +
                 "  [LAN]       名字 | 密码 | IP | 子网掩码    每条各自独立的静态 IP / 掩码\r\n" +
-                "  字段用 | 分隔；密码里不要出现 |；密码首尾空格会被去掉；SSID 不能含 |。\r\n" +
+                "  字段用 | 分隔；SSID 与密码都不能含 |；首尾空格会被去掉。\r\n" +
                 "ip-config.ini —— 绑定与开关（界面会自动维护）：\r\n" +
                 "  Adapter / Wifi1 / Wifi2 / ConflictCheck / Theme\r\n" +
                 "两个 ini 都支持 UTF-8（带或不带 BOM）和系统 ANSI / GBK 读取；ip-config.ini 以 UTF-8 带 BOM 写回。\r\n" +

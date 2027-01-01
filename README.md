@@ -19,7 +19,9 @@ v2.1.0 的界面视觉参照 DeepSeek Harness（DSH）的浅色 / 深色设计 t
 - 顶部状态卡：目标网卡、当前 WiFi、IPv4 模式、IPv4 地址 / DNS。
 - **上网模式 / 局域网模式** 两张卡片点一下即切换；已经处于的状态会标「当前」。
 - **连接设置**：上网 WiFi、局域网 WiFi、目标网卡在下拉里选择即保存；IP 冲突检测为开关。
-- 活动日志显示过程、失败原因与回滚结果；「编辑 WiFi 库」保存后自动刷新（最多监视 15 分钟）。
+- 活动日志显示过程、失败原因与回滚结果；点「**管理 WiFi 库…**」打开内置管理窗口，不再需要外部记事本。
+- **内置 WiFi 库管理**：分组列出所有上网 / 局域网 WiFi，支持新增、编辑、删除、密码掩码与显示切换、设置 ① / ② 绑定、导出备份、从文件导入；输入即时校验，点「完成」时原子写回 `wifi-library.ini` 与 `ip-config.ini` 并刷新主窗口。若文件在打开期间被外部修改，会提示覆盖或重新加载。
+- 管理窗口预览：[深色](docs/screenshots/library-dark.png) · [浅色](docs/screenshots/library-light.png)
 - 快捷键：`Enter` / `Space` 触发，方向键切换外观与下拉，`Esc` 关闭，`F1` 帮助，`F5` 刷新。
 - 浅色预览见 [docs/screenshots/main-light.png](docs/screenshots/main-light.png)。
 
@@ -64,7 +66,7 @@ Your-Office-WiFi | your-wifi-password
 Your-Device-WiFi | your-device-password | 192.168.0.64 | 255.255.255.0
 ```
 
-- `ip-config.ini` 支持整行注释和行内注释（`;` 或 `#` 前必须有空白）；`wifi-library.ini` 不支持注释，因为 `;` `#` 可以是密码的一部分。
+- `ip-config.ini` 支持整行注释和行内注释（`;` 或 `#` 前必须有空白）；`wifi-library.ini` 不支持注释，因为 `;` `#` 可以是密码的一部分。GUI 用户无需手改这两个文件，直接在「管理 WiFi 库…」中操作即可。
 - 字段用 `|` 分隔；密码和 SSID 都不能包含 `|`；首尾空白会被去掉（不要把有意义的空格放在 SSID / 密码两端）。
 - 两个 ini 都能读取 UTF-8（带 / 不带 BOM）和系统 ANSI / GBK；写入 `ip-config.ini` 时使用 UTF-8 BOM。
 - **注意：配置文件明文保存 WiFi 密码，请勿提交真实的 `wifi-library.ini`，也不要外发。**

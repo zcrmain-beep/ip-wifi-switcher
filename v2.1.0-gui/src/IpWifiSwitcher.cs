@@ -196,6 +196,85 @@ namespace IpWifiSwitcher
             catch { return "system"; }
         }
 
+        public static DateTime LibraryMtime(string wifiLibPath)
+        {
+            try { return File.Exists(wifiLibPath) ? File.GetLastWriteTimeUtc(wifiLibPath) : DateTime.MinValue; }
+            catch { return DateTime.MinValue; }
+        }
+
+        public static void ValidateEntry(WifiEntry e)
+        {
+            if (e == null) throw new Exception("WiFi 条目为空");
+            if (e.Ssid == null || e.Ssid.Trim().Length == 0) throw new Exception("WiFi 名字不能为空");
+            if (e.Ssid.IndexOf('|') >= 0) throw new Exception("WiFi 名字不能包含「|」：" + e.Ssid);
+            if (e.Password != null && e.Password.IndexOf('|') >= 0) throw new Exception("WiFi「" + e.Ssid + "」的密码不能包含「|」");
+            if (e.Category == "局域网") NetOps.ValidateStaticAddress(e.Ip, e.Mask);
+        }
+
+        // 按界面给出的顺序原子写回 wifi-library.ini，保持与 v1 CLI 相同的纯数据格式
+        public static void SaveLibrary(string wifiLibPath, IList<WifiEntry> internet, IList<WifiEntry> lan)
+        {
+            var sb = new StringBuilder();
+            sb.Append("[INTERNET]\r\n");
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (WifiEntry e in internet ?? new List<WifiEntry>())
+            {
+                WifiEntry copy = CloneEntry(e, "上网");
+                ValidateEntry(copy);
+                if (!seen.Add(copy.Ssid)) throw new Exception("上网 WiFi 重复「" + copy.Ssid + "」");
+                sb.Append(copy.Ssid).Append(" | ").Append(copy.Password ?? "").Append("\r\n");
+            }
+            sb.Append("\r\n[LAN]\r\n");
+            seen.Clear();
+            foreach (WifiEntry e in lan ?? new List<WifiEntry>())
+            {
+                WifiEntry copy = CloneEntry(e, "局域网");
+                ValidateEntry(copy);
+                if (!seen.Add(copy.Ssid)) throw new Exception("局域网 WiFi 重复「" + copy.Ssid + "」");
+                sb.Append(copy.Ssid).Append(" | ").Append(copy.Password ?? "")
+                  .Append(" | ").Append(copy.Ip).Append(" | ").Append(copy.Mask).Append("\r\n");
+            }
+            WriteAtomic(wifiLibPath, sb.ToString());
+        }
+
+        public static WifiEntry CloneEntry(WifiEntry e, string category)
+        {
+            return new WifiEntry
+            {
+                Ssid = (e.Ssid ?? "").Trim(),
+                Password = (e.Password ?? "").Trim(),
+                Ip = (e.Ip ?? "").Trim(),
+                Mask = (e.Mask ?? "").Trim(),
+                Category = category
+            };
+        }
+
+        public static void WriteAtomic(string path, string text)
+        {
+            string dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            string tmp = path + ".tmp-" + Guid.NewGuid().ToString("N");
+            File.WriteAllText(tmp, text, Utf8Bom);
+            try
+            {
+                if (File.Exists(path))
+                {
+                    try { File.Replace(tmp, path, null); }
+                    catch
+                    {
+                        File.Copy(tmp, path, true);
+                        try { File.Delete(tmp); } catch { }
+                    }
+                }
+                else File.Move(tmp, path);
+            }
+            catch
+            {
+                try { File.Delete(tmp); } catch { }
+                throw;
+            }
+        }
+
         // 只改外观键，避免在配置无效/加载失败时用旧设置覆盖别的配置项
         public static void SaveTheme(string configPath, string theme)
         {
@@ -236,28 +315,7 @@ namespace IpWifiSwitcher
             foreach (string key in new string[] { "Adapter", "Wifi1", "Wifi2", "ConflictCheck", "Theme" })
                 if (!written.Contains(key)) lines.Add(key + "=" + values[key]);
             string text = string.Join("\r\n", lines.ToArray()) + "\r\n";
-            string dir = Path.GetDirectoryName(configPath);
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-            string tmp = configPath + ".tmp-" + Guid.NewGuid().ToString("N");
-            File.WriteAllText(tmp, text, Utf8Bom);
-            try
-            {
-                if (File.Exists(configPath))
-                {
-                    try { File.Replace(tmp, configPath, null); }
-                    catch
-                    {
-                        File.Copy(tmp, configPath, true);
-                        try { File.Delete(tmp); } catch { }
-                    }
-                }
-                else File.Move(tmp, configPath);
-            }
-            catch
-            {
-                try { File.Delete(tmp); } catch { }
-                throw;
-            }
+            WriteAtomic(configPath, text);
         }
     }
 
