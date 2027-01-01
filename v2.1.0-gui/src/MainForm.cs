@@ -713,14 +713,14 @@ namespace IpWifiSwitcher
             bool ok1 = internetCard != null && internetCard.IsCurrent;
             bool ok2 = lanCard != null && lanCard.IsCurrent;
             bool isLan = ok2 ? true : (!ok1 && statusCard != null && statusCard.Info.ModeKnown && !statusCard.Info.ModeIsDhcp);
-            floating.UpdateState(isLan, isLan ? ok2 : ok1, animate);
+            floating.UpdateState(isLan, (isLan ? ok2 : ok1) ? PillStatus.Ok : PillStatus.Failed, animate);
         }
 
         private void FloatingRequest(bool isLan)
         {
             if (busy || !floatingEnabled) return;
-            // 点击后先滑到目标侧并显示红色（未确认成功），切换完成后再按实际状态刷新绿/红
-            if (floating != null && !floating.IsDisposed) floating.UpdateState(isLan, false, true);
+            // 点击后先滑到目标侧并显示黄色（切换中），切换完成后再按实际状态刷新绿/红
+            if (floating != null && !floating.IsDisposed) floating.UpdateState(isLan, PillStatus.Switching, true);
             Application.DoEvents();
             if (isLan) BtnLan_Click(null, EventArgs.Empty);
             else BtnInternet_Click(null, EventArgs.Empty);

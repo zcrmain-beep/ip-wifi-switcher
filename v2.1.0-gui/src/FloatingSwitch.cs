@@ -9,8 +9,10 @@ using Microsoft.Win32;
 
 namespace IpWifiSwitcher
 {
+    internal enum PillStatus { Ok, Switching, Failed }
+
     // 药丸形无边框浮层：左=上网，右=局域网；绿色=已连上，红色=未连上/失败；
-    // 左键短按切换另一侧，长按可拖动（限制在主显示器工作区），右键直接退出悬浮模式。
+    // 黄色=切换中；左键短按切换另一侧，长按可拖动（限制在主显示器工作区），右键直接退出悬浮模式。
     // 采用分层窗口（32bppARGB + UpdateLayeredWindow）逐像素 Alpha 合成，保证圆角与圆形边缘平滑无锯齿。
     internal sealed class FloatingSwitch : Form
     {
@@ -22,7 +24,7 @@ namespace IpWifiSwitcher
         private readonly Timer _anim;
         private readonly Timer _holdTimer;
         private bool _isLan;
-        private bool _ok;
+        private PillStatus _status;
         private float _knob;
         private float _target;
         private bool _hover;
@@ -153,11 +155,11 @@ namespace IpWifiSwitcher
             RenderLayer();
         }
 
-        public void UpdateState(bool isLan, bool ok, bool animate)
+        public void UpdateState(bool isLan, PillStatus status, bool animate)
         {
             bool sideChanged = _isLan != isLan;
             _isLan = isLan;
-            _ok = ok;
+            _status = status;
             _target = isLan ? KnobRight : KnobLeft;
             if (!animate || !IsHandleCreated)
             {
@@ -168,7 +170,9 @@ namespace IpWifiSwitcher
             {
                 _anim.Start();
             }
-            AccessibleName = (isLan ? "局域网模式" : "上网模式") + (ok ? "，已连接" : "，未连接");
+            string stateText = status == PillStatus.Switching ? "，切换中"
+                : (status == PillStatus.Ok ? "，已连接" : "，未连接");
+            AccessibleName = (isLan ? "局域网模式" : "上网模式") + stateText;
             RenderLayer();
         }
 
@@ -234,8 +238,10 @@ namespace IpWifiSwitcher
                     float sw = UiKit.SF(1);
                     RectangleF track = UiKit.Inset(pill, sw / 2f);
                     float trackRad = track.Height / 2f;
-                    Color trackFill = _ok ? p.SuccessSoft : p.DangerSoft;
-                    Color accent = _ok ? p.Success : p.Danger;
+                    Color trackFill = _status == PillStatus.Switching ? p.WarnSoft
+                        : (_status == PillStatus.Ok ? p.SuccessSoft : p.DangerSoft);
+                    Color accent = _status == PillStatus.Switching ? p.Warn
+                        : (_status == PillStatus.Ok ? p.Success : p.Danger);
                     UiKit.FillRound(g, track, trackRad, trackFill);
                     UiKit.StrokeRound(g, track, trackRad, accent, sw);
 
