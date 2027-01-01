@@ -277,12 +277,15 @@ namespace IpWifiSwitcher
         public Settings ResultSettings;
 
         private EntryList _list;
-        private TextBox _txtSsid, _txtPassword, _txtIp, _txtMask;
+        private TextBox _txtSsid, _txtPassword;
+        private Ip4Box _ipBox, _maskBox;
         private Label _lblSsid, _lblPassword, _lblIp, _lblMask, _lblError, _lblHint;
         private TextButton _btnShowPass, _btnSaveEntry, _btnDelete, _btnBind1, _btnBind2;
+        private TextButton _copySsid, _clearSsid, _copyPass, _clearPass, _copyIp, _clearIp, _copyMask, _clearMask;
         private TextButton _btnAddInternet, _btnAddLan, _btnImport, _btnExport, _btnCancel, _btnDone;
         private Label _lblInternetCount;
         private bool _loading = true;
+        private bool _suppressSelection = false;
 
         public WifiLibraryForm(Settings settings, string configPath, string wifiLibPath)
         {
@@ -357,16 +360,37 @@ namespace IpWifiSwitcher
             _txtSsid = NewTextBox();
             _txtPassword = NewTextBox();
             _txtPassword.PasswordChar = '\u2022';
-            _txtIp = NewTextBox();
-            _txtMask = NewTextBox();
+            _ipBox = new Ip4Box();
+            _maskBox = new Ip4Box();
             _txtSsid.TextChanged += Field_Changed;
             _txtPassword.TextChanged += Field_Changed;
-            _txtIp.TextChanged += Field_Changed;
-            _txtMask.TextChanged += Field_Changed;
+            _ipBox.ValueChanged += Field_Changed;
+            _maskBox.ValueChanged += Field_Changed;
             Controls.Add(_txtSsid);
             Controls.Add(_txtPassword);
-            Controls.Add(_txtIp);
-            Controls.Add(_txtMask);
+            Controls.Add(_ipBox);
+            Controls.Add(_maskBox);
+
+            _copySsid = NewRowButton("复制", TextButtonStyle.Link);
+            _clearSsid = NewRowButton("清空", TextButtonStyle.Link);
+            _copyPass = NewRowButton("复制", TextButtonStyle.Link);
+            _clearPass = NewRowButton("清空", TextButtonStyle.Link);
+            _copyIp = NewRowButton("复制", TextButtonStyle.Link);
+            _clearIp = NewRowButton("清空", TextButtonStyle.Link);
+            _copyMask = NewRowButton("复制", TextButtonStyle.Link);
+            _clearMask = NewRowButton("清空", TextButtonStyle.Link);
+            _copySsid.Click += delegate { CopyText(_txtSsid.Text); };
+            _clearSsid.Click += delegate { _txtSsid.Text = ""; _txtSsid.Focus(); };
+            _copyPass.Click += delegate { CopyText(_txtPassword.Text); };
+            _clearPass.Click += delegate { _txtPassword.Text = ""; _txtPassword.Focus(); };
+            _copyIp.Click += delegate { CopyText(_ipBox.Value); };
+            _clearIp.Click += delegate { _ipBox.Clear(); _ipBox.FocusSegment(0); };
+            _copyMask.Click += delegate { CopyText(_maskBox.Value); };
+            _clearMask.Click += delegate { _maskBox.Clear(); _maskBox.FocusSegment(0); };
+            Controls.Add(_copySsid); Controls.Add(_clearSsid);
+            Controls.Add(_copyPass); Controls.Add(_clearPass);
+            Controls.Add(_copyIp); Controls.Add(_clearIp);
+            Controls.Add(_copyMask); Controls.Add(_clearMask);
 
             _btnShowPass = NewButton("显示", TextButtonStyle.Link);
             _btnShowPass.OnCard = true;
@@ -395,7 +419,7 @@ namespace IpWifiSwitcher
             Controls.Add(_btnBind1);
             Controls.Add(_btnBind2);
 
-            _lblHint = NewLabel("密码在文件中明文保存，请勿外发；本格式与命令行版共用。", UiKit.FontSmall);
+            _lblHint = NewLabel("明文保存，请勿外发", UiKit.FontSmall);
             Controls.Add(_lblHint);
 
             _btnCancel = NewButton("取消", TextButtonStyle.Outline);
@@ -416,6 +440,23 @@ namespace IpWifiSwitcher
             b.AccessibleName = text;
             b.Height = UiKit.S(28);
             return b;
+        }
+
+        private TextButton NewRowButton(string text, TextButtonStyle style)
+        {
+            var b = new TextButton();
+            b.Text = text;
+            b.Kind = style;
+            b.AccessibleName = text;
+            b.Height = UiKit.S(24);
+            b.OnCard = true;
+            return b;
+        }
+
+        private void CopyText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            try { Clipboard.SetText(text); } catch { }
         }
 
         private Label NewLabel(string text, Font font)
@@ -475,23 +516,38 @@ namespace IpWifiSwitcher
             int labelH = UiKit.S(18);
             int fh = UiKit.S(30);
             int fgap = UiKit.S(8);
+            int rbW = UiKit.S(40), rbGap = UiKit.S(4);
+            int fieldW = Math.Max(UiKit.S(100), formW - rbW * 2 - rbGap - UiKit.S(4));
+            int rbX = fieldX + formW - rbW * 2 - rbGap;
 
-            _lblSsid.Bounds = new Rectangle(fieldX, formY, formW - UiKit.S(60), labelH);
-            _txtSsid.Bounds = new Rectangle(fieldX, formY + labelH + UiKit.S(2), formW, fh);
+            _lblSsid.Bounds = new Rectangle(fieldX, formY, formW, labelH);
+            _txtSsid.Bounds = new Rectangle(fieldX, formY + labelH + UiKit.S(2), fieldW, fh);
+            _copySsid.Bounds = new Rectangle(rbX, formY + labelH + UiKit.S(5), rbW, UiKit.S(24));
+            _clearSsid.Bounds = new Rectangle(rbX + rbW + rbGap, formY + labelH + UiKit.S(5), rbW, UiKit.S(24));
             int y = _txtSsid.Bottom + fgap;
 
-            _lblPassword.Bounds = new Rectangle(fieldX, y, formW - UiKit.S(60), labelH);
+            _lblPassword.Bounds = new Rectangle(fieldX, y, formW - UiKit.S(50), labelH);
             _btnShowPass.Bounds = new Rectangle(fieldX + formW - UiKit.S(50), y + UiKit.S(1), UiKit.S(50), UiKit.S(22));
-            _txtPassword.Bounds = new Rectangle(fieldX, y + labelH + UiKit.S(2), formW, fh);
+            _txtPassword.Bounds = new Rectangle(fieldX, y + labelH + UiKit.S(2), fieldW, fh);
+            _copyPass.Bounds = new Rectangle(rbX, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
+            _clearPass.Bounds = new Rectangle(rbX + rbW + rbGap, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
             y = _txtPassword.Bottom + fgap;
 
-            _lblIp.Bounds = new Rectangle(fieldX, y, formW, labelH);
-            _txtIp.Bounds = new Rectangle(fieldX, y + labelH + UiKit.S(2), formW, fh);
-            y = _txtIp.Bottom + fgap;
+            if (_editingLan)
+            {
+                _lblIp.Bounds = new Rectangle(fieldX, y, formW, labelH);
+                _ipBox.Bounds = new Rectangle(fieldX, y + labelH + UiKit.S(2), fieldW, fh);
+                _copyIp.Bounds = new Rectangle(rbX, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
+                _clearIp.Bounds = new Rectangle(rbX + rbW + rbGap, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
+                y = _ipBox.Bottom + fgap;
 
-            _lblMask.Bounds = new Rectangle(fieldX, y, formW, labelH);
-            _txtMask.Bounds = new Rectangle(fieldX, y + labelH + UiKit.S(2), formW, fh);
-            y = _txtMask.Bottom + UiKit.S(6);
+                _lblMask.Bounds = new Rectangle(fieldX, y, formW, labelH);
+                _maskBox.Bounds = new Rectangle(fieldX, y + labelH + UiKit.S(2), fieldW, fh);
+                _copyMask.Bounds = new Rectangle(rbX, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
+                _clearMask.Bounds = new Rectangle(rbX + rbW + rbGap, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
+                y = _maskBox.Bottom + UiKit.S(6);
+            }
+            else y += UiKit.S(10);
 
             _lblError.Bounds = new Rectangle(fieldX, y, formW, UiKit.S(30));
             y += UiKit.S(34);
@@ -523,7 +579,7 @@ namespace IpWifiSwitcher
             UiKit.Text(g, "管理 WiFi 库", UiKit.FontTitle, p.TextPrimary,
                 new RectangleF(pad, UiKit.S(12), ClientSize.Width - pad * 2, UiKit.S(28)),
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-            UiKit.Text(g, "增删改 WiFi 与局域网静态 IP，设置 ① / ② 绑定；点击「完成」时写入 wifi-library.ini",
+            UiKit.Text(g, "管理上网 / 局域网 WiFi 与 ① / ② 绑定",
                 UiKit.FontSubtitle, p.TextTertiary,
                 new RectangleF(pad, UiKit.S(38), ClientSize.Width - pad * 2, UiKit.S(20)),
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
@@ -544,20 +600,6 @@ namespace IpWifiSwitcher
             UiKit.Text(g, "编辑条目", UiKit.FontBodyStrong, p.TextPrimary,
                 new RectangleF(rightX + UiKit.SF(16), bodyY + UiKit.SF(14), rightW - UiKit.SF(32), UiKit.SF(22)),
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-            int helpY = _txtPassword.Bottom + UiKit.S(22);
-            if (!_editingLan && helpY + UiKit.S(66) < _btnSaveEntry.Top - UiKit.S(8))
-            {
-                string[] tips = new string[]
-                {
-                    "① 上网绑定 / ② 局域网绑定：对应主窗口的两张模式卡片。",
-                    "系统里没有该 WiFi 配置时，会用库里的密码创建 WPA2-Personal 配置。",
-                    "删除条目会同时解除它当前的绑定；密码默认隐藏，可点「显示」核对。"
-                };
-                for (int i = 0; i < tips.Length; i++)
-                    UiKit.Text(g, tips[i], UiKit.FontSmall, p.TextTertiary,
-                        new RectangleF(rightX + UiKit.SF(16), helpY + UiKit.SF(i * 20), rightW - UiKit.SF(32), UiKit.SF(18)),
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
-            }
         }
 
         protected override void OnResize(EventArgs e)
@@ -583,8 +625,10 @@ namespace IpWifiSwitcher
             Palette p = ThemeManager.P;
             BackColor = p.Back;
             Color fg = p.TextPrimary, bg = p.FieldFill;
-            _txtSsid.BackColor = _txtPassword.BackColor = _txtIp.BackColor = _txtMask.BackColor = bg;
-            _txtSsid.ForeColor = _txtPassword.ForeColor = _txtIp.ForeColor = _txtMask.ForeColor = fg;
+            _txtSsid.BackColor = _txtPassword.BackColor = bg;
+            _txtSsid.ForeColor = _txtPassword.ForeColor = fg;
+            _ipBox.ApplyTheme();
+            _maskBox.ApplyTheme();
             foreach (Control c in Controls)
             {
                 if (c is Label) c.ForeColor = p.TextSecondary;
@@ -625,7 +669,7 @@ namespace IpWifiSwitcher
 
         private void List_SelectionChanged(object sender, EventArgs e)
         {
-            if (_loading) return;
+            if (_loading || _suppressSelection) return;
             _editingNew = false;
             LoadSelectedIntoEditor();
         }
@@ -636,14 +680,16 @@ namespace IpWifiSwitcher
             bool lan = row != null && row.IsLan;
             WifiEntry e = row == null ? null : row.Entry;
             _editingLan = lan;
-            _lblIp.Visible = _txtIp.Visible = _lblMask.Visible = _txtMask.Visible = lan;
+            _lblIp.Visible = _ipBox.Visible = _lblMask.Visible = _maskBox.Visible = lan;
+            _copyIp.Visible = _clearIp.Visible = _copyMask.Visible = _clearMask.Visible = lan;
+            LayoutChildren();
             _btnBind1.Enabled = row != null && !lan;
             _btnBind2.Enabled = row != null && lan;
             _btnDelete.Enabled = row != null;
             _txtSsid.Text = e == null ? "" : e.Ssid;
             _txtPassword.Text = e == null ? "" : e.Password;
-            _txtIp.Text = e == null || !lan ? "" : e.Ip;
-            _txtMask.Text = e == null || !lan ? "" : e.Mask;
+            _ipBox.SetValue(e == null || !lan ? "" : e.Ip);
+            _maskBox.SetValue(e == null || !lan ? "" : e.Mask);
             _btnSaveEntry.Text = _editingNew ? "添加条目" : "保存条目";
             ValidateFields();
         }
@@ -673,7 +719,11 @@ namespace IpWifiSwitcher
             }
             if (_editingLan)
             {
-                try { ConfigStore.ValidateEntry(new WifiEntry { Ssid = ssid, Password = pw, Ip = _txtIp.Text.Trim(), Mask = _txtMask.Text.Trim(), Category = "局域网" }); }
+                string ipErr = _ipBox.Error;
+                if (ipErr != null) return ipErr;
+                string maskErr = _maskBox.Error;
+                if (maskErr != null) return maskErr;
+                try { ConfigStore.ValidateEntry(new WifiEntry { Ssid = ssid, Password = pw, Ip = _ipBox.Value, Mask = _maskBox.Value, Category = "局域网" }); }
                 catch (Exception ex) { return ex.Message; }
             }
             return null;
@@ -695,15 +745,19 @@ namespace IpWifiSwitcher
         {
             _editingNew = true;
             _editingLan = lan;
-            _list.SelectedIndex = -1;
-            _lblIp.Visible = _txtIp.Visible = _lblMask.Visible = _txtMask.Visible = lan;
+            _suppressSelection = true;
+            try { _list.SelectedIndex = -1; }
+            finally { _suppressSelection = false; }
+            _lblIp.Visible = _ipBox.Visible = _lblMask.Visible = _maskBox.Visible = lan;
+            _copyIp.Visible = _clearIp.Visible = _copyMask.Visible = _clearMask.Visible = lan;
+            LayoutChildren();
             _btnBind1.Enabled = false;
             _btnBind2.Enabled = false;
             _btnDelete.Enabled = false;
             _txtSsid.Text = "";
             _txtPassword.Text = "";
-            _txtIp.Text = "";
-            _txtMask.Text = lan ? "255.255.255.0" : "";
+            _ipBox.SetValue(lan ? "192.168.0.64" : "");
+            _maskBox.SetValue(lan ? "255.255.255.0" : "");
             _btnSaveEntry.Text = "添加条目";
             _txtSsid.Focus();
             ValidateFields();
@@ -716,8 +770,8 @@ namespace IpWifiSwitcher
             {
                 Ssid = _txtSsid.Text.Trim(),
                 Password = _txtPassword.Text.Trim(),
-                Ip = _txtIp.Text.Trim(),
-                Mask = _txtMask.Text.Trim(),
+                Ip = _ipBox.Value,
+                Mask = _maskBox.Value,
                 Category = _editingLan ? "局域网" : "上网"
             };
             IList<WifiEntry> list = _editingLan ? (IList<WifiEntry>)Lan : Internet;
@@ -858,6 +912,12 @@ namespace IpWifiSwitcher
             }
             try
             {
+                string dup = FindDuplicateLanAddress();
+                if (dup != null)
+                {
+                    MessageBox.Show(this, "局域网 IP 重复：" + dup, "WiFi 库", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
                 ConfigStore.SaveLibrary(WifiLibPath, Internet, Lan);
                 Settings result = ConfigStore.ReadConfigOnly(ConfigPath);
                 result.Wifi1 = Wifi1;
@@ -871,6 +931,17 @@ namespace IpWifiSwitcher
             {
                 MessageBox.Show(this, "保存失败：" + ex.Message, "WiFi 库", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        private string FindDuplicateLanAddress()
+        {
+            var seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (WifiEntry e in Lan)
+            {
+                string key = (e.Ip ?? "").Trim() + "/" + (e.Mask ?? "").Trim();
+                if (!seen.Add(key)) return key.Replace('/', ' ');
+            }
+            return null;
         }
     }
 }
