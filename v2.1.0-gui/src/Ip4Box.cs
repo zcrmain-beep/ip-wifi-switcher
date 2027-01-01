@@ -19,7 +19,7 @@ namespace IpWifiSwitcher
             for (int i = 0; i < 4; i++)
             {
                 TextBox b = new TextBox();
-                b.BorderStyle = BorderStyle.FixedSingle;
+                b.BorderStyle = BorderStyle.None;
                 b.MaxLength = 3;
                 b.TextAlign = HorizontalAlignment.Center;
                 b.Font = UiKit.FontBody;
@@ -28,6 +28,8 @@ namespace IpWifiSwitcher
                 b.KeyPress += delegate(object s, KeyPressEventArgs e) { OnSegmentKeyPress(idx, e); };
                 b.KeyDown += delegate(object s, KeyEventArgs e) { OnSegmentKeyDown(idx, e); };
                 b.Enter += delegate(object s, EventArgs e) { b.SelectAll(); };
+                b.Enter += delegate(object s, EventArgs e) { Invalidate(); };
+                b.Leave += delegate(object s, EventArgs e) { Invalidate(); };
                 _boxes[i] = b;
                 Controls.Add(b);
             }
@@ -46,7 +48,12 @@ namespace IpWifiSwitcher
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            for (int i = 0; i < 4; i++) _boxes[i].Bounds = SegmentRect(i);
+            for (int i = 0; i < 4; i++)
+            {
+                Rectangle r = SegmentRect(i);
+                int pad = UiKit.S(3);
+                _boxes[i].Bounds = new Rectangle(r.X + pad, r.Y + pad, Math.Max(0, r.Width - pad * 2), Math.Max(0, r.Height - pad * 2));
+            }
             Invalidate();
         }
 
@@ -248,7 +255,7 @@ namespace IpWifiSwitcher
             Palette p = ThemeManager.P;
             for (int i = 0; i < 4; i++)
             {
-                _boxes[i].BackColor = _invalid[i] ? p.DangerSoft : p.FieldFill;
+                _boxes[i].BackColor = _invalid[i] ? p.DangerSoft : CanvasColor;
                 _boxes[i].ForeColor = _invalid[i] ? p.DangerText : p.TextPrimary;
             }
             Invalidate();
@@ -259,6 +266,14 @@ namespace IpWifiSwitcher
             Graphics g = e.Graphics;
             Palette p = ThemeManager.P;
             g.Clear(CanvasColor);
+            for (int i = 0; i < 4; i++)
+            {
+                Rectangle ri = SegmentRect(i);
+                RectangleF r = new RectangleF(ri.X, ri.Y, ri.Width, ri.Height);
+                float rad = UiKit.SF(9);
+                UiKit.FillRound(g, r, rad, _invalid[i] ? p.DangerSoft : p.FieldFill);
+                UiKit.StrokeRound(g, r, rad, _invalid[i] ? p.Danger : (_boxes[i].Focused ? p.Focus : p.BorderField), UiKit.SF(1));
+            }
             for (int i = 0; i < 3; i++)
             {
                 RectangleF r = new RectangleF((i + 1) * BoxW + i * DotW + UiKit.SF(1), UiKit.SF(2), DotW - UiKit.SF(2), BoxH - UiKit.SF(4));

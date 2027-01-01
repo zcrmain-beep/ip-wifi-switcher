@@ -275,13 +275,16 @@ namespace IpWifiSwitcher
 
         public bool Saved;
         public Settings ResultSettings;
+        public bool AutoConfirmDelete = false; // 仅测试用：跳过确认弹窗
 
         private EntryList _list;
-        private TextBox _txtSsid, _txtPassword;
+        private RoundTextBox _txtSsid, _txtPassword;
         private Ip4Box _ipBox, _maskBox;
         private Label _lblSsid, _lblPassword, _lblIp, _lblMask, _lblError, _lblHint;
-        private TextButton _btnShowPass, _btnSaveEntry, _btnDelete, _btnBind1, _btnBind2;
-        private TextButton _copySsid, _clearSsid, _copyPass, _clearPass, _copyIp, _clearIp, _copyMask, _clearMask;
+        private TextButton _btnSaveEntry, _btnDelete, _btnBind1, _btnBind2;
+        private IconButton _btnShowPass;
+        private IconButton _copySsid, _clearSsid, _copyPass, _clearPass, _copyIp, _clearIp, _copyMask, _clearMask;
+        private ToolTip _tip;
         private TextButton _btnAddInternet, _btnAddLan, _btnImport, _btnExport, _btnCancel, _btnDone;
         private Label _lblInternetCount;
         private bool _loading = true;
@@ -371,14 +374,15 @@ namespace IpWifiSwitcher
             Controls.Add(_ipBox);
             Controls.Add(_maskBox);
 
-            _copySsid = NewRowButton("复制", TextButtonStyle.Link);
-            _clearSsid = NewRowButton("清空", TextButtonStyle.Link);
-            _copyPass = NewRowButton("复制", TextButtonStyle.Link);
-            _clearPass = NewRowButton("清空", TextButtonStyle.Link);
-            _copyIp = NewRowButton("复制", TextButtonStyle.Link);
-            _clearIp = NewRowButton("清空", TextButtonStyle.Link);
-            _copyMask = NewRowButton("复制", TextButtonStyle.Link);
-            _clearMask = NewRowButton("清空", TextButtonStyle.Link);
+            _tip = new ToolTip();
+            _copySsid = NewIconButton(UiIcon.Copy, "复制 WiFi 名字");
+            _clearSsid = NewIconButton(UiIcon.Trash, "清空 WiFi 名字");
+            _copyPass = NewIconButton(UiIcon.Copy, "复制密码");
+            _clearPass = NewIconButton(UiIcon.Trash, "清空密码");
+            _copyIp = NewIconButton(UiIcon.Copy, "复制 IP");
+            _clearIp = NewIconButton(UiIcon.Trash, "清空 IP");
+            _copyMask = NewIconButton(UiIcon.Copy, "复制掩码");
+            _clearMask = NewIconButton(UiIcon.Trash, "清空掩码");
             _copySsid.Click += delegate { CopyText(_txtSsid.Text); };
             _clearSsid.Click += delegate { _txtSsid.Text = ""; _txtSsid.Focus(); };
             _copyPass.Click += delegate { CopyText(_txtPassword.Text); };
@@ -392,13 +396,14 @@ namespace IpWifiSwitcher
             Controls.Add(_copyIp); Controls.Add(_clearIp);
             Controls.Add(_copyMask); Controls.Add(_clearMask);
 
-            _btnShowPass = NewButton("显示", TextButtonStyle.Link);
-            _btnShowPass.OnCard = true;
+            _btnShowPass = NewIconButton(UiIcon.Eye, "显示密码");
             _btnShowPass.Click += delegate
             {
                 _passwordVisible = !_passwordVisible;
                 _txtPassword.PasswordChar = _passwordVisible ? '\0' : '\u2022';
-                _btnShowPass.Text = _passwordVisible ? "隐藏" : "显示";
+                _btnShowPass.Icon = _passwordVisible ? UiIcon.EyeOff : UiIcon.Eye;
+                _btnShowPass.AccessibleName = _passwordVisible ? "隐藏密码" : "显示密码";
+                _tip.SetToolTip(_btnShowPass, _passwordVisible ? "隐藏密码" : "显示密码");
             };
             Controls.Add(_btnShowPass);
 
@@ -406,7 +411,7 @@ namespace IpWifiSwitcher
             Controls.Add(_lblError);
 
             _btnSaveEntry = NewButton("保存条目", TextButtonStyle.Outline);
-            _btnDelete = NewButton("删除选中", TextButtonStyle.Ghost);
+            _btnDelete = NewButton("删除选中", TextButtonStyle.Danger);
             _btnBind1 = NewButton("设为 ① 上网", TextButtonStyle.Ghost);
             _btnBind2 = NewButton("设为 ② 局域网", TextButtonStyle.Ghost);
             _btnSaveEntry.OnCard = _btnDelete.OnCard = _btnBind1.OnCard = _btnBind2.OnCard = true;
@@ -442,14 +447,12 @@ namespace IpWifiSwitcher
             return b;
         }
 
-        private TextButton NewRowButton(string text, TextButtonStyle style)
+        private IconButton NewIconButton(UiIcon icon, string tip)
         {
-            var b = new TextButton();
-            b.Text = text;
-            b.Kind = style;
-            b.AccessibleName = text;
-            b.Height = UiKit.S(24);
-            b.OnCard = true;
+            var b = new IconButton(icon, false, tip);
+            b.Height = UiKit.S(30);
+            b.Width = UiKit.S(30);
+            if (_tip != null) _tip.SetToolTip(b, tip);
             return b;
         }
 
@@ -469,14 +472,10 @@ namespace IpWifiSwitcher
             return l;
         }
 
-        private TextBox NewTextBox()
+        private RoundTextBox NewTextBox()
         {
-            var t = new TextBox();
-            t.BorderStyle = BorderStyle.FixedSingle;
-            t.Font = UiKit.FontBody;
-            t.BackColor = ThemeManager.P.FieldFill;
-            t.ForeColor = ThemeManager.P.TextPrimary;
-            t.Height = UiKit.S(32);
+            var t = new RoundTextBox();
+            t.Height = UiKit.S(34);
             return t;
         }
 
@@ -516,8 +515,8 @@ namespace IpWifiSwitcher
             int labelH = UiKit.S(18);
             int fh = UiKit.S(30);
             int fgap = UiKit.S(8);
-            int rbW = UiKit.S(40), rbGap = UiKit.S(4);
-            int fieldW = Math.Max(UiKit.S(100), formW - rbW * 2 - rbGap - UiKit.S(4));
+            int rbW = UiKit.S(30), rbGap = UiKit.S(6);
+            int fieldW = Math.Max(UiKit.S(100), formW - rbW * 2 - rbGap - UiKit.S(6));
             int rbX = fieldX + formW - rbW * 2 - rbGap;
 
             _lblSsid.Bounds = new Rectangle(fieldX, formY, formW, labelH);
@@ -624,11 +623,11 @@ namespace IpWifiSwitcher
         {
             Palette p = ThemeManager.P;
             BackColor = p.Back;
-            Color fg = p.TextPrimary, bg = p.FieldFill;
-            _txtSsid.BackColor = _txtPassword.BackColor = bg;
-            _txtSsid.ForeColor = _txtPassword.ForeColor = fg;
+            _txtSsid.ApplyTheme();
+            _txtPassword.ApplyTheme();
             _ipBox.ApplyTheme();
             _maskBox.ApplyTheme();
+            if (_tip != null) _tip.BackColor = p.PopupFill;
             foreach (Control c in Controls)
             {
                 if (c is Label) c.ForeColor = p.TextSecondary;
@@ -683,8 +682,10 @@ namespace IpWifiSwitcher
             _lblIp.Visible = _ipBox.Visible = _lblMask.Visible = _maskBox.Visible = lan;
             _copyIp.Visible = _clearIp.Visible = _copyMask.Visible = _clearMask.Visible = lan;
             LayoutChildren();
-            _btnBind1.Enabled = row != null && !lan;
-            _btnBind2.Enabled = row != null && lan;
+            _btnBind1.Visible = row != null && !lan;
+            _btnBind2.Visible = row != null && lan;
+            _btnBind1.Enabled = _btnBind1.Visible;
+            _btnBind2.Enabled = _btnBind2.Visible;
             _btnDelete.Enabled = row != null;
             _txtSsid.Text = e == null ? "" : e.Ssid;
             _txtPassword.Text = e == null ? "" : e.Password;
@@ -751,8 +752,8 @@ namespace IpWifiSwitcher
             _lblIp.Visible = _ipBox.Visible = _lblMask.Visible = _maskBox.Visible = lan;
             _copyIp.Visible = _clearIp.Visible = _copyMask.Visible = _clearMask.Visible = lan;
             LayoutChildren();
-            _btnBind1.Enabled = false;
-            _btnBind2.Enabled = false;
+            _btnBind1.Visible = false;
+            _btnBind2.Visible = false;
             _btnDelete.Enabled = false;
             _txtSsid.Text = "";
             _txtPassword.Text = "";
@@ -800,10 +801,17 @@ namespace IpWifiSwitcher
         {
             EntryRow row = _list.SelectedRow;
             if (row == null) return;
-            if (MessageBox.Show(this, "确定删除「" + row.Entry.Ssid + "」吗？", "删除 WiFi",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (!AutoConfirmDelete)
+            {
+                using (var confirm = new DangerConfirmForm("将永久删除 WiFi「" + row.Entry.Ssid + "」及其绑定设置，无法撤销。", "删除"))
+                {
+                    if (confirm.ShowDialog(this) != DialogResult.Yes) return;
+                }
+            }
             IList<WifiEntry> list = row.IsLan ? (IList<WifiEntry>)Lan : Internet;
-            list.RemoveAt(_list.SelectedIndex - (row.IsLan ? Internet.Count : 0));
+            int listIndex = _list.SelectedIndex - (row.IsLan ? Internet.Count : 0);
+            if (listIndex < 0 || listIndex >= list.Count) return;
+            list.RemoveAt(listIndex);
             if (!row.IsLan && string.Equals(Wifi1, row.Entry.Ssid, StringComparison.OrdinalIgnoreCase)) Wifi1 = "";
             if (row.IsLan && string.Equals(Wifi2, row.Entry.Ssid, StringComparison.OrdinalIgnoreCase)) Wifi2 = "";
             RefreshList();

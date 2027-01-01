@@ -18,7 +18,7 @@ namespace IpWifiSwitcher
         public Color BorderCard, BorderField, BorderStrong, BorderSelected;
         public Color HoverOverlay, PressOverlay, SelectionFill;
         public Color PrimaryFill, PrimaryHover, Focus, Accent, AccentSoft;
-        public Color Success, SuccessText, SuccessSoft, Danger, DangerText, DangerSoft, Warn, WarnText, WarnSoft;
+        public Color Success, SuccessText, SuccessSoft, Danger, DangerText, DangerSoft, DangerHover, Warn, WarnText, WarnSoft;
         public Color SwitchTrackOff, SwitchThumbOff, SwitchOnFill, SwitchThumbOn;
         public Color IconInternetBg, IconInternetFg, IconLanBg, IconLanFg;
     }
@@ -94,6 +94,7 @@ namespace IpWifiSwitcher
                 Danger = C(236, 19, 19),
                 DangerText = C(200, 30, 30),
                 DangerSoft = C(254, 226, 226),
+                DangerHover = Color.FromArgb(13, 236, 19, 19),
                 Warn = C(245, 158, 11),
                 WarnText = C(180, 83, 9),
                 WarnSoft = C(254, 245, 231),
@@ -145,6 +146,7 @@ namespace IpWifiSwitcher
                 Danger = C(242, 90, 90),
                 DangerText = C(242, 90, 90),
                 DangerSoft = C(87, 12, 12),
+                DangerHover = Color.FromArgb(38, 242, 90, 90),
                 Warn = C(245, 158, 11),
                 WarnText = C(247, 173, 49),
                 WarnSoft = C(39, 36, 31),
@@ -162,7 +164,7 @@ namespace IpWifiSwitcher
 
     internal static class UiKit
     {
-        public const string AppVersion = "v2.1.0";
+        public const string AppVersion = "v2.1.1";
         public static float DpiScale = 1f;
         public static string UiFamily = "Segoe UI";
         public static string CodeFamily = "Consolas";
@@ -494,7 +496,7 @@ namespace IpWifiSwitcher
         }
     }
 
-    internal enum TextButtonStyle { Ghost, Outline, Link, Primary }
+    internal enum TextButtonStyle { Ghost, Outline, Link, Primary, Danger }
 
     internal sealed class TextButton : ClickableControl
     {
@@ -538,15 +540,17 @@ namespace IpWifiSwitcher
                     UiKit.StrokeRound(g, UiKit.Inset(r, UiKit.SF(2)), Math.Max(0f, radius - UiKit.SF(2)), p.Focus, UiKit.SF(2));
                 return;
             }
-            Color fg = !Enabled ? p.TextDisabled : (Kind == TextButtonStyle.Link ? p.Accent : (hover || press ? p.TextPrimary : p.TextSecondary));
+            Color fg = !Enabled ? p.TextDisabled
+                : (Kind == TextButtonStyle.Danger ? p.DangerText
+                : (Kind == TextButtonStyle.Link ? p.Accent : (hover || press ? p.TextPrimary : p.TextSecondary)));
             if (hover || press)
             {
                 using (GraphicsPath path = UiKit.RoundRect(r, radius))
-                using (var b = new SolidBrush(press ? p.PressOverlay : p.HoverOverlay))
+                using (var b = new SolidBrush(press ? p.PressOverlay : (Kind == TextButtonStyle.Danger ? p.DangerHover : p.HoverOverlay)))
                     g.FillPath(b, path);
             }
-            if (Kind == TextButtonStyle.Outline)
-                UiKit.StrokeRound(g, r, radius, Enabled ? p.BorderField : p.BorderCard, UiKit.SF(1));
+            if (Kind == TextButtonStyle.Outline || Kind == TextButtonStyle.Danger)
+                UiKit.StrokeRound(g, r, radius, Enabled ? (Kind == TextButtonStyle.Danger ? p.Danger : p.BorderField) : p.BorderCard, UiKit.SF(1));
             if (ShowFocusRing)
                 UiKit.StrokeRound(g, UiKit.Inset(r, UiKit.SF(1.5f)), Math.Max(0f, radius - UiKit.SF(1.5f)), p.Focus, UiKit.SF(2));
             Font f = Kind == TextButtonStyle.Link ? UiKit.FontLink : UiKit.FontButton;
