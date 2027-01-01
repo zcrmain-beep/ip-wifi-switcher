@@ -515,35 +515,36 @@ namespace IpWifiSwitcher
             int labelH = UiKit.S(18);
             int fh = UiKit.S(30);
             int fgap = UiKit.S(8);
+            // 右侧操作列：密码行「眼睛」在「复制」正上方，同列不重叠
             int rbW = UiKit.S(30), rbGap = UiKit.S(6);
             int fieldW = Math.Max(UiKit.S(100), formW - rbW * 2 - rbGap - UiKit.S(6));
             int rbX = fieldX + formW - rbW * 2 - rbGap;
 
             _lblSsid.Bounds = new Rectangle(fieldX, formY, formW, labelH);
             _txtSsid.Bounds = new Rectangle(fieldX, formY + labelH + UiKit.S(2), fieldW, fh);
-            _copySsid.Bounds = new Rectangle(rbX, formY + labelH + UiKit.S(5), rbW, UiKit.S(24));
-            _clearSsid.Bounds = new Rectangle(rbX + rbW + rbGap, formY + labelH + UiKit.S(5), rbW, UiKit.S(24));
+            _copySsid.Bounds = new Rectangle(rbX, formY + labelH + UiKit.S(2), rbW, UiKit.S(30));
+            _clearSsid.Bounds = new Rectangle(rbX + rbW + rbGap, formY + labelH + UiKit.S(2), rbW, UiKit.S(30));
             int y = _txtSsid.Bottom + fgap;
 
-            _lblPassword.Bounds = new Rectangle(fieldX, y, formW - UiKit.S(50), labelH);
-            _btnShowPass.Bounds = new Rectangle(fieldX + formW - UiKit.S(50), y + UiKit.S(1), UiKit.S(50), UiKit.S(22));
+            _lblPassword.Bounds = new Rectangle(fieldX, y, formW, labelH);
             _txtPassword.Bounds = new Rectangle(fieldX, y + labelH + UiKit.S(2), fieldW, fh);
-            _copyPass.Bounds = new Rectangle(rbX, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
-            _clearPass.Bounds = new Rectangle(rbX + rbW + rbGap, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
-            y = _txtPassword.Bottom + fgap;
+            _btnShowPass.Bounds = new Rectangle(rbX, y + labelH + UiKit.S(2), rbW, UiKit.S(30));
+            _copyPass.Bounds = new Rectangle(rbX, _btnShowPass.Bottom + UiKit.S(4), rbW, UiKit.S(30));
+            _clearPass.Bounds = new Rectangle(rbX + rbW + rbGap, _btnShowPass.Bottom + UiKit.S(4), rbW, UiKit.S(30));
+            y = Math.Max(_txtPassword.Bottom, _copyPass.Bottom) + fgap;
 
             if (_editingLan)
             {
                 _lblIp.Bounds = new Rectangle(fieldX, y, formW, labelH);
                 _ipBox.Bounds = new Rectangle(fieldX, y + labelH + UiKit.S(2), fieldW, fh);
-                _copyIp.Bounds = new Rectangle(rbX, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
-                _clearIp.Bounds = new Rectangle(rbX + rbW + rbGap, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
+                _copyIp.Bounds = new Rectangle(rbX, y + labelH + UiKit.S(2), rbW, UiKit.S(30));
+                _clearIp.Bounds = new Rectangle(rbX + rbW + rbGap, y + labelH + UiKit.S(2), rbW, UiKit.S(30));
                 y = _ipBox.Bottom + fgap;
 
                 _lblMask.Bounds = new Rectangle(fieldX, y, formW, labelH);
                 _maskBox.Bounds = new Rectangle(fieldX, y + labelH + UiKit.S(2), fieldW, fh);
-                _copyMask.Bounds = new Rectangle(rbX, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
-                _clearMask.Bounds = new Rectangle(rbX + rbW + rbGap, y + labelH + UiKit.S(5), rbW, UiKit.S(24));
+                _copyMask.Bounds = new Rectangle(rbX, y + labelH + UiKit.S(2), rbW, UiKit.S(30));
+                _clearMask.Bounds = new Rectangle(rbX + rbW + rbGap, y + labelH + UiKit.S(2), rbW, UiKit.S(30));
                 y = _maskBox.Bottom + UiKit.S(6);
             }
             else y += UiKit.S(10);
@@ -552,10 +553,11 @@ namespace IpWifiSwitcher
             y += UiKit.S(34);
 
             int btnW = (formW - UiKit.S(16)) / 3;
+            int bindW = Math.Max(btnW, UiKit.S(132));
             _btnSaveEntry.Bounds = new Rectangle(fieldX, y, btnW, btnH);
             _btnDelete.Bounds = new Rectangle(fieldX + btnW + UiKit.S(8), y, btnW, btnH);
-            _btnBind1.Bounds = new Rectangle(fieldX, y + btnH + UiKit.S(8), btnW, btnH);
-            _btnBind2.Bounds = new Rectangle(fieldX + btnW + UiKit.S(8), y + btnH + UiKit.S(8), btnW * 2 + UiKit.S(8), btnH);
+            _btnBind1.Bounds = new Rectangle(fieldX, y + btnH + UiKit.S(8), bindW, btnH);
+            _btnBind2.Bounds = new Rectangle(fieldX, y + btnH + UiKit.S(8), bindW, btnH);
 
             int footerY = ClientSize.Height - UiKit.S(16) - UiKit.S(34);
             _lblHint.Bounds = new Rectangle(pad, footerY + UiKit.S(4), Math.Max(0, w - pad * 2 - UiKit.S(280)), UiKit.S(28));

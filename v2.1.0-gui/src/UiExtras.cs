@@ -19,88 +19,92 @@ namespace IpWifiSwitcher
         // 统一线性图标：圆角端点、1.5px 描边，跟随 currentColor（DSH 风格）
         public static void Draw(Graphics g, UiIcon icon, RectangleF box, Color color, float scale)
         {
-            float w = box.Width, h = box.Height;
-            float cx = box.X + w / 2f, cy = box.Y + h / 2f;
+            // 所有图标都按 24×24 设计网格画，再等比缩放居中到目标框，避免被拉扁
+            float side = Math.Min(box.Width, box.Height);
+            float ox = box.X + (box.Width - side) / 2f, oy = box.Y + (box.Height - side) / 2f;
+            float u = side / 24f;
+            float cx = 12f, cy = 12f;
             float pw = Math.Max(1.2f, scale * 1.5f);
-            using (var pen = new Pen(color, pw))
+            GraphicsState old = g.Save();
+            try
             {
-                pen.StartCap = LineCap.Round;
-                pen.EndCap = LineCap.Round;
-                pen.LineJoin = LineJoin.Round;
-                switch (icon)
+                g.TranslateTransform(ox, oy);
+                g.ScaleTransform(u, u);
+                using (var pen = new Pen(color, pw / u))
                 {
-                    case UiIcon.Copy:
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    pen.LineJoin = LineJoin.Round;
+                    switch (icon)
                     {
-                        float rw = w * 0.50f, rh = h * 0.50f;
-                        RectangleF back = new RectangleF(box.X + w * 0.12f, box.Y + h * 0.12f, rw, rh);
-                        RectangleF front = new RectangleF(box.X + w * 0.38f, box.Y + h * 0.38f, rw, rh);
-                        using (GraphicsPath pb = UiKit.RoundRect(back, rw * 0.22f))
-                        using (GraphicsPath pf = UiKit.RoundRect(front, rw * 0.22f))
+                        case UiIcon.Copy:
                         {
-                            // 双层叠放卡片：前层用卡片底色盖住后层线，再各自描边
-                            using (var b = new SolidBrush(CanvasOf(g)))
-                                g.FillPath(b, pf);
-                            g.DrawPath(pen, pb);
-                            g.DrawPath(pen, pf);
+                            RectangleF back = new RectangleF(4f, 4f, 11f, 11f);
+                            RectangleF front = new RectangleF(9f, 9f, 11f, 11f);
+                            using (GraphicsPath pb = UiKit.RoundRect(back, 3f))
+                            using (GraphicsPath pf = UiKit.RoundRect(front, 3f))
+                            {
+                                using (var b = new SolidBrush(CanvasOf(g)))
+                                    g.FillPath(b, pf);
+                                g.DrawPath(pen, pb);
+                                g.DrawPath(pen, pf);
+                            }
+                            break;
                         }
-                        break;
-                    }
-                    case UiIcon.Trash:
-                    {
-                        float left = box.X + w * 0.22f, right = box.X + w * 0.78f;
-                        float top = box.Y + h * 0.30f, bottom = box.Y + h * 0.84f;
-                        g.DrawLine(pen, box.X + w * 0.14f, top - h * 0.08f, box.X + w * 0.86f, top - h * 0.08f);
-                        g.DrawLine(pen, box.X + w * 0.36f, box.Y + h * 0.14f, box.X + w * 0.64f, box.Y + h * 0.14f);
-                        using (GraphicsPath body = new GraphicsPath())
+                        case UiIcon.Trash:
                         {
-                            body.AddLine(left, top, right, top);
-                            body.AddLine(right, top, right - w * 0.06f, bottom);
-                            body.AddLine(right - w * 0.06f, bottom, left + w * 0.06f, bottom);
-                            body.CloseFigure();
-                            g.DrawPath(pen, body);
+                            g.DrawLine(pen, 4f, 7f, 20f, 7f);
+                            g.DrawLine(pen, 9f, 4.5f, 15f, 4.5f);
+                            using (GraphicsPath body = new GraphicsPath())
+                            {
+                                body.AddLine(6f, 7f, 18f, 7f);
+                                body.AddLine(18f, 7f, 17f, 19f);
+                                body.AddLine(17f, 19f, 7f, 19f);
+                                body.CloseFigure();
+                                g.DrawPath(pen, body);
+                            }
+                            g.DrawLine(pen, 10f, 10.5f, 10f, 16f);
+                            g.DrawLine(pen, 14f, 10.5f, 14f, 16f);
+                            break;
                         }
-                        g.DrawLine(pen, cx - w * 0.14f, top + h * 0.14f, cx - w * 0.14f, bottom - h * 0.12f);
-                        g.DrawLine(pen, cx + w * 0.14f, top + h * 0.14f, cx + w * 0.14f, bottom - h * 0.12f);
-                        break;
-                    }
-                    case UiIcon.Eye:
-                    case UiIcon.EyeOff:
-                    {
-                        float halfW = w * 0.38f, ry = h * 0.24f;
-                        using (GraphicsPath eye = new GraphicsPath())
+                        case UiIcon.Eye:
+                        case UiIcon.EyeOff:
                         {
-                            eye.AddBezier(box.X + w * 0.12f, cy, cx - halfW * 0.25f, cy - ry * 1.9f, cx + halfW * 0.25f, cy - ry * 1.9f, box.X + w * 0.88f, cy);
-                            eye.AddBezier(box.X + w * 0.88f, cy, cx + halfW * 0.25f, cy + ry * 1.9f, cx - halfW * 0.25f, cy + ry * 1.9f, box.X + w * 0.12f, cy);
-                            g.DrawPath(pen, eye);
+                            using (GraphicsPath eye = new GraphicsPath())
+                            {
+                                eye.AddBezier(4f, 12f, 7.5f, 6.6f, 16.5f, 6.6f, 20f, 12f);
+                                eye.AddBezier(20f, 12f, 16.5f, 17.4f, 7.5f, 17.4f, 4f, 12f);
+                                g.DrawPath(pen, eye);
+                            }
+                            using (var b = new SolidBrush(color)) g.FillEllipse(b, cx - 2.3f, cy - 2.3f, 4.6f, 4.6f);
+                            if (icon == UiIcon.EyeOff)
+                                g.DrawLine(pen, 5f, 19f, 19f, 5f);
+                            break;
                         }
-                        float r = h * 0.11f;
-                        using (var b = new SolidBrush(color)) g.FillEllipse(b, cx - r, cy - r, 2f * r, 2f * r);
-                        if (icon == UiIcon.EyeOff)
-                            g.DrawLine(pen, box.X + w * 0.12f, box.Y + h * 0.88f, box.X + w * 0.88f, box.Y + h * 0.12f);
-                        break;
-                    }
-                    case UiIcon.Warning:
-                    {
-                        using (GraphicsPath tri = new GraphicsPath())
+                        case UiIcon.Warning:
                         {
-                            tri.AddLine(cx, box.Y + h * 0.14f, box.X + w * 0.88f, box.Y + h * 0.84f);
-                            tri.AddLine(box.X + w * 0.88f, box.Y + h * 0.84f, box.X + w * 0.12f, box.Y + h * 0.84f);
-                            tri.CloseFigure();
-                            g.DrawPath(pen, tri);
+                            using (GraphicsPath tri = new GraphicsPath())
+                            {
+                                tri.AddLine(cx, 3.5f, 21f, 20f);
+                                tri.AddLine(21f, 20f, 3f, 20f);
+                                tri.CloseFigure();
+                                g.DrawPath(pen, tri);
+                            }
+                            g.DrawLine(pen, cx, 9f, cx, 15f);
+                            float dot = Math.Max(1.0f, 1.2f);
+                            using (var b = new SolidBrush(color)) g.FillEllipse(b, cx - dot, 17.2f - dot, dot * 2, dot * 2);
+                            break;
                         }
-                        g.DrawLine(pen, cx, box.Y + h * 0.38f, cx, box.Y + h * 0.63f);
-                        float dot = Math.Max(1.2f, pw * 0.7f);
-                        using (var b = new SolidBrush(color)) g.FillEllipse(b, cx - dot, box.Y + h * 0.72f - dot, dot * 2, dot * 2);
-                        break;
-                    }
-                    case UiIcon.Close:
-                    {
-                        g.DrawLine(pen, box.X + w * 0.24f, box.Y + h * 0.24f, box.X + w * 0.76f, box.Y + h * 0.76f);
-                        g.DrawLine(pen, box.X + w * 0.76f, box.Y + h * 0.24f, box.X + w * 0.24f, box.Y + h * 0.76f);
-                        break;
+                        case UiIcon.Close:
+                        {
+                            g.DrawLine(pen, 6f, 6f, 18f, 18f);
+                            g.DrawLine(pen, 18f, 6f, 6f, 18f);
+                            break;
+                        }
                     }
                 }
             }
+            finally { g.Restore(old); }
         }
     }
 
@@ -216,7 +220,27 @@ namespace IpWifiSwitcher
             base.OnResize(e);
             int padX = UiKit.S(9), padY = UiKit.S(4);
             _inner.Bounds = new Rectangle(padX, padY, Math.Max(0, Width - padX * 2), Math.Max(0, Height - padY * 2));
+            ClipInner();
             Invalidate();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (!_inner.IsHandleCreated) _inner.CreateControl();
+            ClipInner();
+        }
+
+        // 内层 TextBox 是矩形窗口，按圆角路径裁剪，避免直角底色溢出到圆角外
+        private void ClipInner()
+        {
+            if (!_inner.IsHandleCreated) return;
+            using (GraphicsPath path = UiKit.RoundRect(new RectangleF(0, 0, _inner.Width, _inner.Height), UiKit.S(8)))
+            {
+                Region old = _inner.Region;
+                _inner.Region = new Region(path);
+                if (old != null) old.Dispose();
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)

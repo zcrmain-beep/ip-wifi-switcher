@@ -164,7 +164,7 @@ namespace IpWifiSwitcher
 
     internal static class UiKit
     {
-        public const string AppVersion = "v2.1.1";
+        public const string AppVersion = "v2.1.2";
         public static float DpiScale = 1f;
         public static string UiFamily = "Segoe UI";
         public static string CodeFamily = "Consolas";
@@ -550,7 +550,7 @@ namespace IpWifiSwitcher
                     g.FillPath(b, path);
             }
             if (Kind == TextButtonStyle.Outline || Kind == TextButtonStyle.Danger)
-                UiKit.StrokeRound(g, r, radius, Enabled ? (Kind == TextButtonStyle.Danger ? p.Danger : p.BorderField) : p.BorderCard, UiKit.SF(1));
+                UiKit.StrokeRound(g, r, radius, Enabled ? p.BorderField : p.BorderCard, UiKit.SF(1));
             if (ShowFocusRing)
                 UiKit.StrokeRound(g, UiKit.Inset(r, UiKit.SF(1.5f)), Math.Max(0f, radius - UiKit.SF(1.5f)), p.Focus, UiKit.SF(2));
             Font f = Kind == TextButtonStyle.Link ? UiKit.FontLink : UiKit.FontButton;

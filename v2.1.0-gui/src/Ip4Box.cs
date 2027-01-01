@@ -1,6 +1,7 @@
 // IP + WiFi 一键切换 — 四段 IPv4 输入控件（自动跳段、粘贴拆分、0–255 校验）
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace IpWifiSwitcher
@@ -53,8 +54,32 @@ namespace IpWifiSwitcher
                 Rectangle r = SegmentRect(i);
                 int pad = UiKit.S(3);
                 _boxes[i].Bounds = new Rectangle(r.X + pad, r.Y + pad, Math.Max(0, r.Width - pad * 2), Math.Max(0, r.Height - pad * 2));
+                ApplyRegion(_boxes[i]);
             }
             Invalidate();
+        }
+
+        // 内层 TextBox 是矩形窗口，按圆角路径裁剪区域，避免“外圆内方”
+        private void ApplyRegion(TextBox box)
+        {
+            if (!box.IsHandleCreated) return;
+            int rad = UiKit.S(6);
+            using (GraphicsPath path = UiKit.RoundRect(new RectangleF(0, 0, box.Width, box.Height), rad))
+            {
+                Region old = box.Region;
+                box.Region = new Region(path);
+                if (old != null) old.Dispose();
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            foreach (TextBox b in _boxes)
+            {
+                if (!b.IsHandleCreated) b.CreateControl();
+                ApplyRegion(b);
+            }
         }
 
         public string Value
