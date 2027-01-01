@@ -164,7 +164,7 @@ namespace IpWifiSwitcher
 
     internal static class UiKit
     {
-        public const string AppVersion = "v2.1.8";
+        public const string AppVersion = "v2.1.9";
         public static float DpiScale = 1f;
         public static string UiFamily = "Segoe UI";
         public static string CodeFamily = "Consolas";

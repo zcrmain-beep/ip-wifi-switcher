@@ -260,7 +260,8 @@ namespace IpWifiSwitcher
                 IntPtr oldBmp = IntPtr.Zero;
                 try
                 {
-                    oldBmp = SelectObject(memDc, bmp.GetHbitmap(Color.Transparent));
+                    // 必须用无参 GetHbitmap() 保留 32 位 Alpha；带 Color 参数的重载会把透明区填成不透明底色
+                    oldBmp = SelectObject(memDc, bmp.GetHbitmap());
                     Point dst = Location;
                     Size sz = Size;
                     Point src = Point.Empty;
