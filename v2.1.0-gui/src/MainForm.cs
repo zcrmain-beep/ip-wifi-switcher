@@ -36,6 +36,7 @@ namespace IpWifiSwitcher
         private FloatingToggle floatingToggle;
         private FloatingSwitch floating;
         private bool floatingEnabled;
+        private Point? floatingPos;
         private Timer floatingStatusTimer;
         private HelpForm activeHelp;
         private Icon appIcon;
@@ -674,10 +675,10 @@ namespace IpWifiSwitcher
             if (on)
             {
                 if (floating == null || floating.IsDisposed)
-                    floating = new FloatingSwitch(FloatingRequest, ExitFloatingMode);
+                    floating = new FloatingSwitch(FloatingRequest, ExitFloatingMode, floatingPos);
                 floating.ApplyTheme();
                 SyncFloatingState(false);
-                floating.Reposition();
+                floating.Reposition(floatingPos);
                 floating.Show();
                 floatingStatusTimer.Start();
                 Hide();
@@ -685,7 +686,11 @@ namespace IpWifiSwitcher
             else
             {
                 floatingStatusTimer.Stop();
-                if (floating != null && !floating.IsDisposed) floating.Hide();
+                if (floating != null && !floating.IsDisposed)
+                {
+                    floatingPos = floating.Location;
+                    floating.Hide();
+                }
                 Show();
                 Activate();
             }
