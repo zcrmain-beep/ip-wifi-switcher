@@ -7,44 +7,84 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigPath = Join-Path $Root 'ip-config.ini'
 $WifiLibPath = Join-Path $Root 'wifi-library.ini'
 
+function Read-TextSmart([string]$path) {
+    $bytes = [System.IO.File]::ReadAllBytes($path)
+    $offset = 0
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $offset = 3 }
+    try {
+        $strict = New-Object System.Text.UTF8Encoding($false, $true)
+        return $strict.GetString($bytes, $offset, $bytes.Length - $offset)
+    } catch {
+        return [System.Text.Encoding]::Default.GetString($bytes, $offset, $bytes.Length - $offset)
+    }
+}
+
+function Remove-InlineComment([string]$t) {
+    $m = [regex]::Match($t, '(?<=\s)[;#]')
+    if ($m.Success) { return $t.Substring(0, $m.Index).TrimEnd() }
+    return $t
+}
+
+function Assert-WifiReadable {
+    $out = netsh wlan show interfaces 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) {
+        $hint = '请确认已以管理员身份运行，并检查 WLAN 服务。'
+        if ($out -match 'location|位置') { $hint = '请在 Windows 设置中开启「位置服务」并允许桌面应用访问位置（Windows 11 24H2 及以上需要）。' }
+        throw ("无法读取 WiFi 信息。" + $hint + "`r`n" + $out.Trim())
+    }
+}
+
 function Test-IsAdmin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     return ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 if (-not (Test-IsAdmin)) {
     Write-Host '需要管理员权限，正在请求提权...' -ForegroundColor Yellow
-    Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList ('-NoProfile -NoExit -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath)
+    Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath)
     exit
+}
+
+try { Assert-WifiReadable } catch {
+    Write-Host $_.Exception.Message -ForegroundColor Red
+    Read-Host '按回车退出' | Out-Null
+    exit 1
 }
 
 function Read-Settings {
     $cfg = [ordered]@{ Adapter = 'WLAN'; Wifi1 = ''; Wifi2 = ''; ConflictCheck = '1' }
     if (Test-Path -LiteralPath $ConfigPath) {
-        foreach ($line in (Get-Content -LiteralPath $ConfigPath -Encoding UTF8)) {
+        foreach ($line in ((Read-TextSmart $ConfigPath) -split "`r?`n")) {
             $t = $line.Trim()
             if (-not $t -or $t.StartsWith(';') -or $t.StartsWith('#')) { continue }
+            $t = Remove-InlineComment $t
             if ($t -match '^([^=]+)=(.*)$') {
                 $k = $Matches[1].Trim(); $v = $Matches[2].Trim()
                 if ($cfg.Contains($k)) { $cfg[$k] = $v }
             }
         }
     }
-    $lib = @{ INTERNET = @{}; LAN = @{} }
+    $lib = @{
+        INTERNET = (New-Object 'System.Collections.Generic.Dictionary[string,object]' -ArgumentList ([StringComparer]::Ordinal))
+        LAN = (New-Object 'System.Collections.Generic.Dictionary[string,object]' -ArgumentList ([StringComparer]::Ordinal))
+    }
     if (-not (Test-Path -LiteralPath $WifiLibPath)) { throw "找不到 WiFi 库：$WifiLibPath" }
     $section = ''
-    foreach ($line in (Get-Content -LiteralPath $WifiLibPath -Encoding UTF8)) {
-        $t = $line.Trim()
+    $lines = @((Read-TextSmart $WifiLibPath) -split "`r?`n")
+    for ($li = 0; $li -lt $lines.Count; $li++) {
+        $t = $lines[$li].Trim()
         if (-not $t -or $t.StartsWith(';') -or $t.StartsWith('#')) { continue }
         if ($t -match '^\[([^\]]+)\]$') { $section = $Matches[1].Trim().ToUpperInvariant(); continue }
         if ($section -eq 'INTERNET') {
             $p = $t -split '\|', 2
-            if ($p.Count -lt 2) { throw "上网 WiFi 格式应为「名字 | 密码」：$t" }
-            $name = $p[0].Trim(); if (-not $name) { throw "上网 WiFi 名字为空：$t" }
+            if ($p.Count -lt 2) { throw "WiFi 库第 $($li + 1) 行：上网 WiFi 格式应为「名字 | 密码」" }
+            $name = $p[0].Trim(); if (-not $name) { throw "WiFi 库第 $($li + 1) 行：上网 WiFi 名字为空" }
+            if ($lib.INTERNET.ContainsKey($name)) { throw "WiFi 库第 $($li + 1) 行：上网 WiFi 重复「$name」" }
             $lib.INTERNET[$name] = @{ SSID = $name; Password = $p[1].Trim() }
         } elseif ($section -eq 'LAN') {
             $p = $t -split '\|', 4
-            if ($p.Count -lt 4) { throw "局域网 WiFi 格式应为「名字 | 密码 | IP | 子网掩码」：$t" }
-            $name = $p[0].Trim(); if (-not $name) { throw "局域网 WiFi 名字为空：$t" }
+            if ($p.Count -lt 4) { throw "WiFi 库第 $($li + 1) 行：局域网 WiFi 格式应为「名字 | 密码 | IP | 子网掩码」" }
+            $name = $p[0].Trim(); if (-not $name) { throw "WiFi 库第 $($li + 1) 行：局域网 WiFi 名字为空" }
+            if ($lib.LAN.ContainsKey($name)) { throw "WiFi 库第 $($li + 1) 行：局域网 WiFi 重复「$name」" }
             $lib.LAN[$name] = @{ SSID = $name; Password = $p[1].Trim(); IP = $p[2].Trim(); Mask = $p[3].Trim() }
         }
     }
@@ -53,8 +93,43 @@ function Read-Settings {
 
 function Save-Binding([string]$adapter, [string]$wifi1, [string]$wifi2, [string]$conflictCheck = '1') {
     if ($conflictCheck -ne '0') { $conflictCheck = '1' }
-    $text = "Adapter=$adapter`r`nWifi1=$wifi1`r`nWifi2=$wifi2`r`nConflictCheck=$conflictCheck`r`n"
-    [System.IO.File]::WriteAllText($ConfigPath, $text, (New-Object System.Text.UTF8Encoding($false)))
+    $values = @{ Adapter = $adapter; Wifi1 = $wifi1; Wifi2 = $wifi2; ConflictCheck = $conflictCheck }
+    $existing = New-Object System.Collections.Generic.List[string]
+    if (Test-Path -LiteralPath $ConfigPath) {
+        foreach ($l in ((Read-TextSmart $ConfigPath) -split "`r?`n")) { $existing.Add($l) }
+        while ($existing.Count -gt 0 -and $existing[$existing.Count - 1] -eq '') { $existing.RemoveAt($existing.Count - 1) }
+    }
+    $written = @{}
+    $outLines = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $existing) {
+        $t = $line.Trim()
+        if (-not $t -or $t.StartsWith(';') -or $t.StartsWith('#')) { $outLines.Add($line); continue }
+        $m = [regex]::Match($t, '^([^=]+)=')
+        if (-not $m.Success) { $outLines.Add($line); continue }
+        $k = $m.Groups[1].Value.Trim()
+        if (-not $values.ContainsKey($k)) { $outLines.Add($line); continue }
+        if ($written.ContainsKey($k)) { continue }
+        $written[$k] = $true
+        $outLines.Add("$k=$($values[$k])")
+    }
+    foreach ($key in @('Adapter', 'Wifi1', 'Wifi2', 'ConflictCheck')) {
+        if (-not $written.ContainsKey($key)) { $outLines.Add("$key=$($values[$key])") }
+    }
+    $text = ($outLines -join "`r`n") + "`r`n"
+    $dir = Split-Path -Parent $ConfigPath
+    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+    $tmp = Join-Path $dir ("ip-config.ini.tmp-" + [guid]::NewGuid().ToString('N'))
+    $bom = New-Object System.Text.UTF8Encoding($true)
+    [System.IO.File]::WriteAllText($tmp, $text, $bom)
+    if (Test-Path -LiteralPath $ConfigPath) {
+        try { [System.IO.File]::Replace($tmp, $ConfigPath, $null) }
+        catch {
+            [System.IO.File]::Copy($tmp, $ConfigPath, $true)
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
+    } else {
+        Move-Item -LiteralPath $tmp -Destination $ConfigPath -Force
+    }
 }
 
 function Get-LibEntry($table, [string]$name) {
@@ -64,8 +139,15 @@ function Get-LibEntry($table, [string]$name) {
 }
 
 function Test-IPv4([string]$s) {
-    $addr = $null
-    return ([System.Net.IPAddress]::TryParse($s, [ref]$addr) -and $addr.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork)
+    if ([string]::IsNullOrWhiteSpace($s)) { return $false }
+    $parts = $s.Trim().Split('.')
+    if ($parts.Count -ne 4) { return $false }
+    foreach ($p in $parts) {
+        if ($p -notmatch '^(0|[1-9][0-9]{0,2})$') { return $false }
+        $n = [int]$p
+        if ($n -lt 0 -or $n -gt 255) { return $false }
+    }
+    return $true
 }
 
 function Convert-MaskToPrefix([string]$mask) {
@@ -78,6 +160,25 @@ function Convert-MaskToPrefix([string]$mask) {
     for ($i = 31; $i -ge (32 - $prefix); $i--) { $expected = $expected -bor (1L -shl $i) }
     if ($val -ne $expected) { throw "子网掩码必须是连续的一段 1，例如 255.255.255.0：$mask" }
     return $prefix
+}
+
+function Assert-StaticAddress([string]$ip, [string]$mask) {
+    if (-not (Test-IPv4 $ip)) { throw "预设 IP 不是合法的 IPv4 地址：$ip" }
+    $prefix = Convert-MaskToPrefix $mask
+    if ($prefix -eq 0) { throw '子网掩码不能是 0.0.0.0（/0）' }
+    $b = [System.Net.IPAddress]::Parse($ip).GetAddressBytes()
+    if ($b[0] -eq 0 -or $b[0] -eq 127 -or $b[0] -ge 224) { throw "预设 IP 不能是保留/回环/组播地址：$ip" }
+    if ($b[0] -eq 169 -and $b[1] -eq 254) { throw "预设 IP 不能是自动专用地址 (169.254.x.x)：$ip" }
+    if ($prefix -le 30) {
+        $mb = [System.Net.IPAddress]::Parse($mask).GetAddressBytes()
+        $ipU = [uint64]$b[0] * 16777216 + [uint64]$b[1] * 65536 + [uint64]$b[2] * 256 + [uint64]$b[3]
+        $mU = [uint64]$mb[0] * 16777216 + [uint64]$mb[1] * 65536 + [uint64]$mb[2] * 256 + [uint64]$mb[3]
+        $full = [uint64]4294967295
+        $net = [uint64]($ipU -band $mU)
+        $bcast = [uint64]($net -bor ($full -bxor $mU))
+        if ($ipU -eq $net) { throw "预设 IP 是该网段的网络地址，不能给设备使用：$ip/$prefix" }
+        if ($ipU -eq $bcast) { throw "预设 IP 是该网段的广播地址，不能给设备使用：$ip/$prefix" }
+    }
 }
 
 function Get-CurrentWifiSsid {
@@ -99,18 +200,43 @@ public class ArpProbe {
     Add-Type -TypeDefinition $code -ErrorAction Stop
 }
 
-function Test-IPConflict([string]$ip, [string]$adapter) {
+function Test-OnSubnet([string]$adapter, [string]$ip, [string]$mask) {
+    $a = Get-NetAdapter -Name $adapter -ErrorAction SilentlyContinue
+    if (-not $a) { return $false }
+    $tb = [System.Net.IPAddress]::Parse($ip).GetAddressBytes()
+    $mb = [System.Net.IPAddress]::Parse($mask).GetAddressBytes()
+    foreach ($ua in @(Get-NetIPAddress -InterfaceIndex $a.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue)) {
+        if ($ua.IPAddress -like '169.254.*') { continue }
+        $ub = [System.Net.IPAddress]::Parse($ua.IPAddress).GetAddressBytes()
+        $same = $true
+        for ($i = 0; $i -lt 4; $i++) { if (($ub[$i] -band $mb[$i]) -ne ($tb[$i] -band $mb[$i])) { $same = $false; break } }
+        if ($same) { return $true }
+    }
+    return $false
+}
+
+function Test-IPConflict([string]$ip, [string]$mask, [string]$adapter) {
     Add-ArpType
     $myMac = ((Get-NetAdapter -Name $adapter -ErrorAction Stop).MacAddress -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
     $dest = [BitConverter]::ToInt32([System.Net.IPAddress]::Parse($ip).GetAddressBytes(), 0)
-    for ($probe = 0; $probe -lt 3; $probe++) {
-        $mac = New-Object byte[] 6; $len = 6
-        $ret = [ArpProbe]::SendARP($dest, 0, $mac, [ref]$len)
-        if ($ret -eq 0 -and $len -ge 6) {
-            $replyMac = (($mac[0..5] | ForEach-Object { $_.ToString('X2') }) -join '')
-            if ($replyMac -ne $myMac) { return $replyMac }
+    $src = 0
+    try {
+        $a = Get-NetAdapter -Name $adapter -ErrorAction Stop
+        $tb = [System.Net.IPAddress]::Parse($ip).GetAddressBytes()
+        $mb = [System.Net.IPAddress]::Parse($mask).GetAddressBytes()
+        foreach ($ua in @(Get-NetIPAddress -InterfaceIndex $a.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue)) {
+            if ($ua.IPAddress -like '169.254.*') { continue }
+            $ub = [System.Net.IPAddress]::Parse($ua.IPAddress).GetAddressBytes()
+            $same = $true
+            for ($i = 0; $i -lt 4; $i++) { if (($ub[$i] -band $mb[$i]) -ne ($tb[$i] -band $mb[$i])) { $same = $false; break } }
+            if ($same) { $src = [BitConverter]::ToInt32($ub, 0); break }
         }
-        Start-Sleep -Milliseconds 400
+    } catch { }
+    $mac = New-Object byte[] 6; $len = 6
+    $ret = [ArpProbe]::SendARP($dest, $src, $mac, [ref]$len)
+    if ($ret -eq 0 -and $len -ge 6) {
+        $replyMac = (($mac[0..5] | ForEach-Object { $_.ToString('X2') }) -join '')
+        if ($replyMac -ne $myMac) { return $replyMac }
     }
     return $null
 }
@@ -134,26 +260,15 @@ function Test-LanConnectivity([string]$ip, [string]$mask, [int]$ifaceIndex) {
     Write-Host ("  局域网自检：同网段发现 {0} 个 ARP 邻居（/ {1}，不含本机）" -f $count, $prefix) -ForegroundColor DarkGray
 }
 
-function Sync-WifiPassword([string]$ssid, [string]$password) {
-    if (-not $password) { return }
-    $info = netsh wlan show profile name="$ssid" key=clear 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) { return }
-    if ($info -match 'WPA2-Enterprise|WPA-Enterprise|802\.1X') { return }
-    $m = [regex]::Match($info, '(?m)^\s*Key Content\s*:\s*(.+?)\s*$')
-    if ($m.Success -and $m.Groups[1].Value.Trim() -eq $password) { return }
-    netsh wlan set profileparameter name="$ssid" keyMaterial="$password" >$null 2>&1
-    if ($LASTEXITCODE -eq 0) { Write-Host ("  已同步库密码到系统配置：{0}" -f $ssid) -ForegroundColor DarkGray }
-}
-
 function Connect-Wifi([string]$ssid, [string]$password) {
     if (-not $ssid) { throw 'WiFi 名字为空' }
-    Sync-WifiPassword $ssid $password
     if ((Get-CurrentWifiSsid) -eq $ssid) { Write-Host ("  已连 WiFi：{0}" -f $ssid) -ForegroundColor Green; return }
     netsh wlan show profile name="$ssid" >$null 2>&1
     if ($LASTEXITCODE -ne 0) {
         if (-not $password) { throw "未找到已保存的 WiFi 配置「$ssid」，且库里没有密码" }
         $escSsid = [System.Security.SecurityElement]::Escape($ssid)
         $escPass = [System.Security.SecurityElement]::Escape($password)
+        $keyType = if ($password -match '^[0-9A-Fa-f]{64}$') { 'networkKey' } else { 'passPhrase' }
         $xml = @"
 <?xml version="1.0" encoding="utf-8"?>
 <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
@@ -162,17 +277,21 @@ function Connect-Wifi([string]$ssid, [string]$password) {
   <connectionType>ESS</connectionType><connectionMode>auto</connectionMode>
   <MSM><security>
     <authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption>
-    <sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>$escPass</keyMaterial></sharedKey>
+    <sharedKey><keyType>$keyType</keyType><protected>false</protected><keyMaterial>$escPass</keyMaterial></sharedKey>
   </security></MSM>
 </WLANProfile>
 "@
         $tmp = Join-Path $env:TEMP ("ipswitch_wifi_" + [guid]::NewGuid().ToString('N') + '.xml')
         Set-Content -LiteralPath $tmp -Value $xml -Encoding UTF8
-        netsh wlan add profile filename="$tmp" user=all >$null 2>&1
-        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-        if ($LASTEXITCODE -ne 0) { throw "导入 WiFi 配置「$ssid」失败" }
+        $importExit = 0
+        try {
+            netsh wlan add profile filename="$tmp" user=all >$null 2>&1
+            $importExit = $LASTEXITCODE
+        } finally {
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
+        if ($importExit -ne 0) { throw "导入 WiFi 配置「$ssid」失败" }
     }
-    netsh wlan disconnect >$null 2>&1
     netsh wlan connect name="$ssid" >$null 2>&1
     if ($LASTEXITCODE -ne 0) { throw "连接 WiFi「$ssid」失败" }
     $start = Get-Date; $deadline = $start.AddSeconds(25)
@@ -223,18 +342,60 @@ function Capture-State([string]$adapter) {
     $iface = Get-NetIPInterface -InterfaceIndex $a.InterfaceIndex -AddressFamily IPv4 -ErrorAction Stop
     $ips = @(Get-NetIPAddress -InterfaceIndex $a.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
              Where-Object { $_.IPAddress -notlike '169.254.*' } | ForEach-Object { @{ IP = $_.IPAddress; Prefix = $_.PrefixLength } })
+    $routes = @(Get-NetRoute -InterfaceIndex $a.InterfaceIndex -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
+                ForEach-Object { @{ NextHop = $_.NextHop; RouteMetric = $_.RouteMetric } })
     $dns = @(Get-DnsClientServerAddress -InterfaceIndex $a.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ServerAddresses)
-    return @{ Index = $a.InterfaceIndex; Dhcp = ($iface.Dhcp -eq 'Enabled'); IPs = $ips; DNS = $dns; SSID = (Get-CurrentWifiSsid) }
+    $dnsModeKnown = $false; $dnsStatic = $false
+    try {
+        $guid = $a.InterfaceGuid
+        if ($guid) {
+            $reg = Get-ItemProperty -LiteralPath ("HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$guid") -ErrorAction Stop
+            $ns = [string]$reg.NameServer
+            $dnsStatic = ($ns.Trim().Length -gt 0)
+            $dnsModeKnown = $true
+        }
+    } catch { }
+    return @{
+        Index = $a.InterfaceIndex; Dhcp = ($iface.Dhcp -eq 'Enabled'); IPs = $ips; Routes = $routes; DNS = $dns
+        DnsModeKnown = $dnsModeKnown; DnsStatic = $dnsStatic; InterfaceMetric = $iface.InterfaceMetric
+        SSID = (Get-CurrentWifiSsid)
+    }
 }
 
 function Restore-State($state) {
-    Remove-IPv4Config $state.Index
-    if ($state.Dhcp) { Set-NetIPInterface -InterfaceIndex $state.Index -AddressFamily IPv4 -Dhcp Enabled }
-    else { foreach ($p in $state.IPs) { New-NetIPAddress -InterfaceIndex $state.Index -IPAddress $p.IP -PrefixLength $p.Prefix -AddressFamily IPv4 | Out-Null } }
-    if ($state.DNS.Count) { Set-DnsClientServerAddress -InterfaceIndex $state.Index -ServerAddresses $state.DNS }
-    else { Set-DnsClientServerAddress -InterfaceIndex $state.Index -ResetServerAddresses }
-    if ($state.SSID -and $state.SSID -ne (Get-CurrentWifiSsid)) { netsh wlan connect name="$($state.SSID)" >$null 2>&1 }
-    Write-Host '已自动回滚到切换前的网络设置。' -ForegroundColor Yellow
+    $idx = $state.Index
+    Remove-IPv4Config $idx
+    if ($state.Dhcp) {
+        Set-NetIPInterface -InterfaceIndex $idx -AddressFamily IPv4 -Dhcp Enabled
+    } else {
+        foreach ($p in $state.IPs) { New-NetIPAddress -InterfaceIndex $idx -IPAddress $p.IP -PrefixLength $p.Prefix -AddressFamily IPv4 | Out-Null }
+        foreach ($r in @($state.Routes)) {
+            if ($r.NextHop -and $r.NextHop -ne '0.0.0.0') {
+                New-NetRoute -InterfaceIndex $idx -DestinationPrefix '0.0.0.0/0' -NextHop $r.NextHop -RouteMetric ([int]$r.RouteMetric) -ErrorAction SilentlyContinue | Out-Null
+            }
+        }
+    }
+    if ($state.InterfaceMetric) { Set-NetIPInterface -InterfaceIndex $idx -AddressFamily IPv4 -InterfaceMetric ([int]$state.InterfaceMetric) -ErrorAction SilentlyContinue }
+    $restoreStaticDns = $false
+    if ($state.DnsModeKnown) { $restoreStaticDns = [bool]$state.DnsStatic } else { $restoreStaticDns = -not $state.Dhcp }
+    if ($restoreStaticDns -and $state.DNS.Count -gt 0) { Set-DnsClientServerAddress -InterfaceIndex $idx -ServerAddresses $state.DNS }
+    else { Set-DnsClientServerAddress -InterfaceIndex $idx -ResetServerAddresses }
+    if (-not $state.Dhcp -and $state.IPs.Count -gt 0) {
+        $present = @(Get-NetIPAddress -InterfaceIndex $idx -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { $_.IPAddress })
+        foreach ($p in $state.IPs) {
+            if ($present -notcontains $p.IP) { throw "回滚不完整：静态 IP $($p.IP) 未恢复。" }
+        }
+    }
+    if ($state.SSID -and $state.SSID -ne (Get-CurrentWifiSsid)) {
+        netsh wlan connect name="$($state.SSID)" >$null 2>&1
+        $deadline = (Get-Date).AddSeconds(12)
+        while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 1000
+            if ((Get-CurrentWifiSsid) -eq $state.SSID) { break }
+        }
+        if ((Get-CurrentWifiSsid) -ne $state.SSID) { throw "回滚不完整：原 WiFi「$($state.SSID)」未能重新连接。" }
+    }
+    Write-Host '已尝试回滚到切换前的网络设置。' -ForegroundColor Yellow
 }
 
 function Set-DhcpMode([string]$adapter) {
@@ -246,7 +407,7 @@ function Set-DhcpMode([string]$adapter) {
 }
 
 function Set-StaticMode([string]$adapter, [string]$ip, [string]$mask) {
-    if (-not (Test-IPv4 $ip)) { throw "预设 IP 不是合法的 IPv4 地址：$ip" }
+    Assert-StaticAddress $ip $mask
     $prefix = Convert-MaskToPrefix $mask
     $a = Get-NetAdapter -Name $adapter -ErrorAction Stop
     Remove-IPv4Config $a.InterfaceIndex
@@ -271,7 +432,7 @@ function Read-TextOrCancel {
             }
             continue
         }
-        if ($k.KeyChar -and $k.KeyChar -match '[\w\-\.@ ]') { $buf += $k.KeyChar; Write-Host $k.KeyChar -NoNewline }
+        if ($k.KeyChar -and -not [char]::IsControl($k.KeyChar)) { $buf += $k.KeyChar; Write-Host $k.KeyChar -NoNewline }
     }
     return $buf
 }
@@ -301,7 +462,7 @@ function Choose-Preset($settings) {
     } else {
         $exact = @($list | Where-Object { $_.SSID -ceq $inputText })
         if ($exact.Count -eq 0) { $exact = @($list | Where-Object { $_.SSID -ieq $inputText }) }
-        if ($exact.Count -eq 0) { $exact = @($list | Where-Object { $_.SSID -like "*$inputText*" }) }
+        if ($exact.Count -eq 0) { $exact = @($list | Where-Object { $_.SSID.IndexOf($inputText, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }) }
         if ($exact.Count -eq 1) { $chosen = $exact[0] }
         elseif ($exact.Count -gt 1) { throw ("匹配到多个 WiFi：{0}，请输更完整的名字" -f (($exact | ForEach-Object { $_.SSID }) -join ' / ')) }
         else { throw "库里找不到名字包含「$inputText」的 WiFi" }
@@ -336,7 +497,7 @@ function Choose-Adapter($settings) {
     } else {
         $exact = @($adapters | Where-Object { $_.Name -ceq $inputText })
         if ($exact.Count -eq 0) { $exact = @($adapters | Where-Object { $_.Name -ieq $inputText }) }
-        if ($exact.Count -eq 0) { $exact = @($adapters | Where-Object { $_.Name -like "*$inputText*" }) }
+        if ($exact.Count -eq 0) { $exact = @($adapters | Where-Object { $_.Name.IndexOf($inputText, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }) }
         if ($exact.Count -eq 1) { $chosen = $exact[0] }
         elseif ($exact.Count -gt 1) { throw ("匹配到多个网卡：{0}" -f (($exact | ForEach-Object { $_.Name }) -join ' / ')) }
         else { throw "找不到名字包含「$inputText」的网卡" }
@@ -394,36 +555,50 @@ while ($true) {
             'D1' {
                 if (-not $e1) { throw '尚未绑定上网 WiFi，请先按 4 选择' }
                 $state = Capture-State $cfg.Adapter
-                try { Set-DhcpMode $cfg.Adapter; Connect-Wifi $e1.SSID $e1.Password; Start-Sleep -Seconds 2; Write-Host ''; Show-Status $cfg.Adapter }
+                try {
+                    Set-DhcpMode $cfg.Adapter
+                    Connect-Wifi $e1.SSID $e1.Password
+                    Start-Sleep -Seconds 2
+                    Write-Host ''
+                    Show-Status $cfg.Adapter
+                }
                 catch {
-                    if ($state.Dhcp) { Set-NetIPInterface -InterfaceIndex $state.Index -AddressFamily IPv4 -Dhcp Enabled; Set-DnsClientServerAddress -InterfaceIndex $state.Index -ResetServerAddresses; Write-Host '已保持 DHCP + DNS 自动（未回滚到静态 IP）。' -ForegroundColor Yellow }
-                    else { Restore-State $state }
-                    throw
+                    $orig = $_
+                    try { Restore-State $state } catch { Write-Host ("回滚不完整：{0}" -f $_.Exception.Message) -ForegroundColor Red }
+                    throw $orig
                 }
                 Start-Sleep -Seconds 2
             }
             'D2' {
                 if (-not $e2) { throw '尚未绑定局域网 WiFi，请先按 4 选择' }
-                if (-not (Test-IPv4 $e2.IP)) { throw "库里的 IP 不合法：$($e2.IP)" }
-                $prefix = Convert-MaskToPrefix $e2.Mask
+                Assert-StaticAddress $e2.IP $e2.Mask
                 $state = Capture-State $cfg.Adapter
                 try {
                     Connect-Wifi $e2.SSID $e2.Password
                     Start-Sleep -Seconds 2
                     if ($cfg.ConflictCheck -eq '1') {
-                        $conflictMac = Test-IPConflict $e2.IP $cfg.Adapter
-                        if ($conflictMac) { throw "IP 冲突！$($e2.IP) 已被局域网内设备占用（MAC/来源：$conflictMac），请按 3 在 WiFi 库里换一个 IP" }
-                        Write-Host 'IP 冲突预检：通过（无其他设备占用该 IP）' -ForegroundColor Green
+                        if (Test-OnSubnet $cfg.Adapter $e2.IP $e2.Mask) {
+                            $conflictMac = Test-IPConflict $e2.IP $e2.Mask $cfg.Adapter
+                            if ($conflictMac) { throw "IP 冲突！$($e2.IP) 已被局域网内设备占用（MAC/来源：$conflictMac），请按 3 在 WiFi 库里换一个 IP" }
+                            Write-Host 'IP 冲突预检：未发现占用响应（ARP 探测受路由/AP 隔离影响，设置后将复检）' -ForegroundColor Yellow
+                        } else {
+                            Write-Host '当前网卡还不在目标网段，跳过 ARP 预检；设置静态 IP 后将立即复检。' -ForegroundColor Yellow
+                        }
                     } else { Write-Host 'IP 冲突检测：已关闭（按 6 开启）' -ForegroundColor Yellow }
                     Set-StaticMode $cfg.Adapter $e2.IP $e2.Mask
                     Start-Sleep -Seconds 2
                     if ($cfg.ConflictCheck -eq '1') {
-                        $conflictMac2 = Test-IPConflict $e2.IP $cfg.Adapter
+                        $conflictMac2 = Test-IPConflict $e2.IP $e2.Mask $cfg.Adapter
                         if ($conflictMac2) { throw "IP 冲突！$($e2.IP) 在设置后被占用（MAC/来源：$conflictMac2），请按 3 换一个 IP" }
+                        Write-Host 'IP 冲突复检：未发现占用响应' -ForegroundColor Yellow
                     }
                     Test-LanConnectivity $e2.IP $e2.Mask $state.Index
                     Write-Host ''; Show-Status $cfg.Adapter
-                } catch { Restore-State $state; throw }
+                } catch {
+                    $orig = $_
+                    try { Restore-State $state } catch { Write-Host ("回滚不完整：{0}" -f $_.Exception.Message) -ForegroundColor Red }
+                    throw $orig
+                }
                 Start-Sleep -Seconds 2
             }
             'D3' {

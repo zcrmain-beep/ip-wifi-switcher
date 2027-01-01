@@ -1,43 +1,62 @@
 # IP + WiFi 一键切换
 
-Windows 下按「上网 / 局域网」两类预设一键切换 **IP 地址、DNS 和对应 WiFi** 的小工具。
-典型用途：在公司 WiFi（自动获取 IP，可上网）与设备局域网 WiFi（固定 IP，直连 PLC 等设备）之间快速切换。
+Windows 下按「上网 / 局域网」两类预设一键切换 **IP 地址、DNS 和对应 WiFi** 的轻量工具。
+典型用途：在公司 WiFi（自动获取 IP / DNS）与设备局域网 WiFi（固定 IP 直连 PLC 等设备）之间快速切换。
 
-仓库里有两个版本，均基于 MIT 协议开源：
-
-| 版本 | 目录 / Release | 形态 | 运行要求 |
+| 版本 | 目录 | 形态 | 运行要求 |
 |---|---|---|---|
-| **v2.0.0（推荐）** | `v2.0.0-gui/` · Release v2.0.0 | C# WinForms 单文件 exe（30–36 KB，无常驻进程，带帮助界面） | Windows 7/10/11，自带 .NET Framework 4.0+ |
-| **v1.0.0（命令行版）** | `v1.0.0-cli/` · Release v1.0.0 | PowerShell 控制台菜单 | Windows 7/10/11，自带 PowerShell 5.1 |
+| **v2.1.0（推荐）** | `v2.1.0-gui/` | C# WinForms 单文件 exe（约 110 KB，无常驻进程） | Windows 10 / 11（自带 .NET Framework 4.x）；Windows 7 / 8.1 需先安装 .NET Framework 4.0 或更高版本 |
+| **v1.0.0（命令行版）** | `v1.0.0-cli/` | PowerShell 控制台菜单 | Windows 8 / 8.1 / 10 / 11 + PowerShell 5.1（依赖 NetAdapter / NetTCPIP 模块） |
 
-两个版本**共用同一套配置文件格式**，可直接互换。
+两版共用同一套 `ip-config.ini` 与 `wifi-library.ini`。
+v2.1.0 的界面视觉参照 DeepSeek Harness（DSH）的浅色 / 深色设计 token 重做：中性分层、细描边、圆角、系统字体与纯色状态标签；没有引入任何 UI 框架或第三方库，仍然是单文件 exe。
 
-## 功能
+## 界面（v2.1.0）
 
-- 两类 WiFi 预设：
-  - `[INTERNET]` 可上网的 WiFi：统一自动获取 IP 和 DNS（DHCP）
-  - `[LAN]` 局域网 WiFi：每条各自独立的静态 IP 与子网掩码
-- 选项 1 / 2 通过名字绑定到对应类别的一条 WiFi；可在界面/菜单里按名称或编号切换
-- 列出系统所有网卡，可选择要修改 IP 的目标网卡
-- **IP 冲突预检 + 复检**：连上目标 WiFi 后用 ARP 探测预设 IP 是否已被别的设备占用，避免两台设备同 IP；可开关
-- **失败自动回滚**：改 IP / 连 WiFi / 冲突检测任一步失败，自动恢复切换前的网络设置
-- 库密码与 Windows 已保存的 WiFi 配置不同时自动同步（企业版 802.1X WiFi 不覆盖）
-- 局域网 ARP 邻居自检、连接进度提示、WiFi 库保存后自动刷新
+![深色界面](docs/screenshots/main-dark.png)
+
+- **浅色 / 深色 / 跟随系统** 三档外观，右上角切换，保存到 `ip-config.ini` 的 `Theme`。
+- 顶部状态卡：目标网卡、当前 WiFi、IPv4 模式、IPv4 地址 / DNS。
+- **上网模式 / 局域网模式** 两张卡片点一下即切换；已经处于的状态会标「当前」。
+- **连接设置**：上网 WiFi、局域网 WiFi、目标网卡在下拉里选择即保存；IP 冲突检测为开关。
+- 活动日志显示过程、失败原因与回滚结果；「编辑 WiFi 库」保存后自动刷新（最多监视 15 分钟）。
+- 快捷键：`Enter` / `Space` 触发，方向键切换外观与下拉，`Esc` 关闭，`F1` 帮助，`F5` 刷新。
+- 浅色预览见 [docs/screenshots/main-light.png](docs/screenshots/main-light.png)。
+
+## 功能与安全行为
+
+- `[INTERNET]` 上网 WiFi：统一 DHCP + 自动 DNS；`[LAN]` 局域网 WiFi：每条各自独立的静态 IP / 掩码。
+- 目标网卡必须是无线网卡；无法读取 WiFi（权限 / 位置服务）时明确提示并拒绝切换，不会拿着“未知状态”继续改网络。
+- ARP 冲突探测：连上局域网 WiFi 后先尝试预检，设置静态 IP 后再复检；当前网卡还没有目标网段地址时会跳过预检（不写成“通过”），设置后仍复检。可关闭。
+- 失败自动回滚：恢复切换前的 IPv4 地址（支持多个地址）、DNS 来源与地址（区分 DHCP / 静态）、默认网关和原 WiFi，并等待原 WiFi 重新连上；不完整时日志明确写「回滚不完整」。
+- WiFi 密码：优先使用系统已保存的配置；只有连接失败、库密码不同且能读到系统明文密钥时，才备份旧密码并用库密码重试；仍失败会恢复旧密码。企业版 802.1X 不修改。
+- 上网模式在 WiFi 连上后最多等 12 秒获取 IPv4 地址；超时只提示稍后刷新，不因此回滚。
+- 配置编码：读取支持 UTF-8（带 / 不带 BOM）与系统 ANSI / GBK；`ip-config.ini` 用 UTF-8 带 BOM 原子写回，并保留未知键与注释。
+- 切换期间禁止关闭窗口，Esc / F1 / F5 被忽略，避免中途退出留下半改状态。
+
+## 运行要求与权限（重要）
+
+- 需要管理员权限，程序启动时自动请求 UAC。
+- **Windows 11 24H2 及以上**：读取当前 WiFi 还要求系统开启「位置服务」并允许桌面应用访问位置（`netsh wlan show interfaces` 的系统限制）；否则工具会拒绝切换并指出原因。该限制无法由管理员权限绕过。
+- 仅处理 IPv4。IPv6、DNS 后缀、WINS、多个默认网关、接口 metric 不捕获。
+- 系统里还没有该 WiFi 配置时，会按 `wifi-library.ini` 创建 WPA2-Personal (AES) 配置（64 位十六进制密钥按 `networkKey` 写入）。WPA3-only、企业 802.1X、隐藏 SSID 等请先在 Windows 中正常连接一次，让系统保存 profile。
+- 命令行版为 legacy：需要 PowerShell 5.1 + Windows 8 以上；不再自动改写系统 WiFi 密码（避免无效密码覆盖可用凭据）；netsh 进程超时、逐接口 WiFi 切换等防护只在 GUI 版实现。
 
 ## 配置文件
 
-两个 ini 文件放在 exe / ps1 同目录：
+两个 ini 文件放在 exe / ps1 同目录。仓库里的示例均为脱敏占位值。
 
 ```ini
-;; ip-config.ini —— 绑定与开关
+;; ip-config.ini —— 绑定与开关（GUI 会自动维护）
 Adapter=WLAN
 Wifi1=Your-Office-WiFi      ; [INTERNET] 中的名字
 Wifi2=Your-Device-WiFi      ; [LAN] 中的名字
-ConflictCheck=1             ; 1=开启冲突预检+复检，0=关闭
+ConflictCheck=1             ; 1=开启冲突探测，0=关闭
+Theme=system                ; light / dark / system
 ```
 
 ```ini
-;; wifi-library.ini —— WiFi 库（纯数据，无注释无示例）
+;; wifi-library.ini —— WiFi 库（纯数据，无注释）
 [INTERNET]
 Your-Office-WiFi | your-wifi-password
 
@@ -45,27 +64,44 @@ Your-Office-WiFi | your-wifi-password
 Your-Device-WiFi | your-device-password | 192.168.0.64 | 255.255.255.0
 ```
 
-字段用 `|` 分隔，密码里不要出现 `|`。密码可留空（系统已保存该 WiFi 配置时直接连接，不覆盖）。
-**注意：配置文件明文保存 WiFi 密码，请勿外发。** 仓库与 Release 中的配置均为脱敏示例。
+- `ip-config.ini` 支持整行注释和行内注释（`;` 或 `#` 前必须有空白）；`wifi-library.ini` 不支持注释，因为 `;` `#` 可以是密码的一部分。
+- 字段用 `|` 分隔；密码和 SSID 都不能包含 `|`；首尾空白会被去掉（不要把有意义的空格放在 SSID / 密码两端）。
+- 两个 ini 都能读取 UTF-8（带 / 不带 BOM）和系统 ANSI / GBK；写入 `ip-config.ini` 时使用 UTF-8 BOM。
+- **注意：配置文件明文保存 WiFi 密码，请勿提交真实的 `wifi-library.ini`，也不要外发。**
 
 ## 使用
 
-- **GUI 版**：双击 `IP切换.exe`（或 `一键切换IP.bat`），UAC 点「是」；点 ① 上网模式 / ② 局域网模式；F1 打开内置帮助；ESC 或关窗退出。
-- **CLI 版**：双击 `一键切换IP.bat`，按菜单 1–6 操作；TAB 刷新，ESC 退出。
+- **GUI 版**：双击 `v2.1.0-gui\IP切换.exe` 或 `一键切换IP.bat`，UAC 点「是」；在「连接设置」里选好 WiFi / 网卡，然后点「上网模式」或「局域网模式」卡片。按 `F1` 查看内置帮助（含权限、回滚与限制说明）。
+  - 详细说明：[v2.1.0-gui/使用说明.txt](v2.1.0-gui/使用说明.txt)、[v2.1.0-gui/在新电脑上使用.txt](v2.1.0-gui/在新电脑上使用.txt)。
+- **CLI 版**：双击 `v1.0.0-cli\一键切换IP.bat`，按菜单 1–6 操作；TAB 刷新，Esc 退出。
 
-## 从源码编译 GUI 版
+## 从源码编译 GUI
 
-```bat
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:winexe /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /out:IP切换.exe src\IpWifiSwitcher.cs
+在 `v2.1.0-gui` 目录里执行（无需 SDK / NuGet）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-无需 NuGet 或第三方库。
+或手动调用：
 
-## 注意事项
+```bat
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:winexe /out:IP切换.exe /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll /win32icon:app.ico /recurse:src\*.cs
+```
 
-- 局域网静态模式显示「无 Internet」属正常（无网关/DNS），不影响直连同网段的 PLC 等设备；回公司网络切回 ① 即可。
-- ARP 冲突检测依赖设备响应 ARP；若 AP 开启客户端隔离可能无法发现冲突，设置前仍请核对库中的 IP。
-- Windows 有时会因信号强弱自动重连其他 WiFi，被切走时重选一次即可。
+`/target` 与 `/out` 必须写在 `/recurse` 之前。生成的 exe 是 .NET Framework 4.x 单文件，无第三方依赖（`app.ico` 与 `System.Xml.dll` 引用用于图标和 WLAN profile XML 读取）。
+
+## 已知限制
+
+- ARP 探测受路由、客户端隔离、代理 ARP 影响；`SendARP` 无响应不等于证明 IP 空闲。它只能作为辅助，设置前请核对库中的 IP。
+- 回滚依赖当时 WiFi 在范围内、位置权限可用、没有其他网络软件同时改动；只能恢复本工具捕获的 IPv4 状态，不恢复 IPv6、DNS 后缀、WINS、多默认网关与接口 metric。
+- 自动导入的 profile 固定为 WPA2-PSK / AES（64 位十六进制密钥除外）；见上文「运行要求」。
+- 命令行版 v1 仍保留部分限制：默认按第一个无线接口判断当前 SSID、没有 netsh 进程超时、没有逐接口 WiFi 操作；多无线网卡或 Windows 11 24H2+ 请优先用 GUI 版。
+- 不会验证目标设备是否真的可达（例如 PLC 是否在线）。
+
+## 审计
+
+重构前做了独立的缺陷与 BUG 审计（基线 v2.0.1 / `9c0c682`），详见 [docs/AUDIT.md](docs/AUDIT.md)。高优先级问题已在 GUI 修复，CLI 的已修项与保留项也在该文档列出。
 
 ## 作者
 
