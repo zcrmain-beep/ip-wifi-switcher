@@ -169,7 +169,8 @@ namespace IpWifiSwitcher
                 "   · 局域网模式：连接局域网 WiFi，按库中的 IP / 掩码设置静态地址，并做 ARP 冲突探测。\r\n" +
                 "4. 点「管理 WiFi 库…」可新增 / 编辑 / 删除 WiFi、设置 ① / ② 绑定、导出备份或导入文件；IP 与掩码为四段输入，可连敲数字自动跳段，点「完成」一次保存。\r\n" +
                 "5. 状态卡「当前 WiFi」右侧的 + 按钮可采集当前 WiFi 入库：自动获取 IP 写入 [INTERNET]，手动静态 IP 写入 [LAN]（含 IP / 掩码）；同名覆盖并同步绑定。密码读不到时留空，手动 DNS 仅在日志提示、不写入库。\r\n" +
-                "6. 右上角切换 浅色 / 深色 / 跟随系统；ESC 关闭，F1 帮助，F5 刷新。\r\n\r\n" +
+                "6. 颜色切换左侧的胶囊开关可开启悬浮窗模式：主窗口隐藏，桌面右下角任务栏上方只显示一个药丸开关，滑块在左=上网、在右=局域网；点击任意位置切换另一侧，连上显示绿色、否则红色；右键药丸直接退出悬浮模式并恢复主窗口（不弹窗，程序继续运行）。\r\n" +
+                "7. 右上角切换 浅色 / 深色 / 跟随系统；ESC 关闭，F1 帮助，F5 刷新。\r\n\r\n" +
                 "【配置文件（与 exe 同目录）】\r\n" +
                 "首次运行会从 *.example.ini 脱敏模板自动生成正式 ini；正式 ini 含明文密码，已被 .gitignore 忽略，请勿提交或外发。\r\n" +
                 "wifi-library.ini —— WiFi 库，由「管理 WiFi 库…」窗口维护，保持与原命令行版相同的纯数据格式：\r\n" +
@@ -177,7 +178,7 @@ namespace IpWifiSwitcher
                 "  [LAN]       名字 | 密码 | IP | 子网掩码    每条各自独立的静态 IP / 掩码\r\n" +
                 "  字段用 | 分隔；SSID 与密码都不能含 |；首尾空格会被去掉。\r\n" +
                 "ip-config.ini —— 绑定与开关（界面会自动维护）：\r\n" +
-                "  Adapter / Wifi1 / Wifi2 / ConflictCheck / Theme\r\n" +
+                "  Adapter / Wifi1 / Wifi2 / ConflictCheck / Theme / Floating\r\n" +
                 "两个 ini 都支持 UTF-8（带或不带 BOM）和系统 ANSI / GBK 读取；ip-config.ini 以 UTF-8 带 BOM 写回。\r\n" +
                 "ip-config.ini 支持整行注释，以及写在值后面的行内注释（; 或 # 前要有空白）。\r\n\r\n" +
                 "【安全与回滚】\r\n" +

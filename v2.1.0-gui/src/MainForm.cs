@@ -33,6 +33,10 @@ namespace IpWifiSwitcher
         private ToggleRow conflictRow;
         private LogCard logCard;
         private ThemeSegmented themeSeg;
+        private FloatingToggle floatingToggle;
+        private FloatingSwitch floating;
+        private bool floatingEnabled;
+        private Timer floatingStatusTimer;
         private HelpForm activeHelp;
         private Icon appIcon;
 
@@ -77,8 +81,18 @@ namespace IpWifiSwitcher
         {
             themeSeg = new ThemeSegmented();
             themeSeg.SelectionChanged += OnThemeSelectionChanged;
-            themeSeg.TabIndex = 0;
+            themeSeg.TabIndex = 1;
             Controls.Add(themeSeg);
+
+            floatingToggle = new FloatingToggle();
+            floatingToggle.TabIndex = 0;
+            floatingToggle.Click += FloatingToggle_Click;
+            floatingToggle.SetToolTip(new ToolTip(), "悬浮窗模式（右键药丸退出）");
+            Controls.Add(floatingToggle);
+
+            floatingStatusTimer = new Timer();
+            floatingStatusTimer.Interval = 5000;
+            floatingStatusTimer.Tick += FloatingStatusTimer_Tick;
 
             statusCard = new StatusCard();
             statusCard.CaptureButton.Click += CaptureWifi_Click;
@@ -172,6 +186,8 @@ namespace IpWifiSwitcher
 
             int segW = UiKit.S(196), segH = UiKit.S(30);
             themeSeg.Bounds = new Rectangle(padX + contentW - segW, top + UiKit.S(10), segW, segH);
+            int fGap = UiKit.S(8), fW = UiKit.S(52);
+            floatingToggle.Bounds = new Rectangle(themeSeg.Left - fGap - fW, top + UiKit.S(10), fW, segH);
 
             int y = top + headerH;
             statusCard.Bounds = new Rectangle(padX, y, contentW, UiKit.S(86));
@@ -218,7 +234,7 @@ namespace IpWifiSwitcher
             UiKit.DrawSwapMark(g, tile, p.Accent, UiKit.SF(1.8f));
 
             int textX = padX + UiKit.S(34) + UiKit.S(12);
-            int rightLimit = (themeSeg != null ? themeSeg.Left : ClientSize.Width - padX) - UiKit.S(12);
+            int rightLimit = (floatingToggle != null ? floatingToggle.Left : ClientSize.Width - padX) - UiKit.S(12);
             int textW = Math.Max(0, rightLimit - textX);
             UiKit.Text(g, "IP + WiFi 切换", UiKit.FontTitle, p.TextPrimary,
                 new RectangleF(textX, top - UiKit.S(3), textW, UiKit.S(28)),
@@ -283,6 +299,8 @@ namespace IpWifiSwitcher
             base.OnFormClosed(e);
             try { SystemEvents.UserPreferenceChanged -= UserPreferenceChanged; } catch { }
             try { if (appIcon != null) appIcon.Dispose(); } catch { }
+            try { if (floatingStatusTimer != null) floatingStatusTimer.Dispose(); } catch { }
+            try { if (floating != null && !floating.IsDisposed) floating.Close(); } catch { }
         }
 
         // ---------- 外观 ----------
@@ -296,6 +314,7 @@ namespace IpWifiSwitcher
             foreach (Control c in Controls) c.Invalidate(true);
             Invalidate();
             if (activeHelp != null && !activeHelp.IsDisposed) activeHelp.ApplyTheme();
+            if (floating != null && !floating.IsDisposed) floating.ApplyTheme();
         }
 
         private void SetTheme(string pref, bool persist)
@@ -336,6 +355,11 @@ namespace IpWifiSwitcher
             bool ok = LoadSettingsAndRefresh(false);
             if (ok) Log("就绪。选择「上网模式」或「局域网模式」。");
             else Log("请修正配置文件后点击「刷新」。");
+            try
+            {
+                if (ConfigStore.ReadConfigOnly(ConfigPath).Floating) SetFloatingMode(true, false);
+            }
+            catch { }
         }
 
         private void FitWindowToScreen()
@@ -511,6 +535,7 @@ namespace IpWifiSwitcher
             WifiEntry e2 = settings.GetEntry("局域网", settings.Wifi2);
             internetCard.IsCurrent = probe.Ok && e1 != null && ssid == e1.Ssid && NetOps.IsAlreadyDhcp(settings.Adapter);
             lanCard.IsCurrent = probe.Ok && e2 != null && ssid == e2.Ssid && NetOps.IsAlreadyStatic(settings.Adapter, e2.Ip, e2.Mask);
+            SyncFloatingState();
         }
 
         private static string ShortWifiHint(string raw)
@@ -563,6 +588,7 @@ namespace IpWifiSwitcher
             logCard.EditButton.Enabled = !busy;
             logCard.HelpButton.Enabled = !busy;
             themeSeg.Enabled = !busy;
+            floatingToggle.Enabled = !busy;
             statusCard.CaptureButton.Enabled = !busy && cfgOk && !string.IsNullOrEmpty(statusCard.Info.WifiValue)
                 && statusCard.Info.WifiValue != "无法读取";
         }
@@ -635,6 +661,72 @@ namespace IpWifiSwitcher
         }
 
         // ---------- 模式切换 ----------
+
+        private void FloatingToggle_Click(object sender, EventArgs e)
+        {
+            if (!busy) SetFloatingMode(!floatingEnabled);
+        }
+
+        private void SetFloatingMode(bool on, bool save = true)
+        {
+            floatingEnabled = on;
+            if (floatingToggle != null) floatingToggle.On = on;
+            if (on)
+            {
+                if (floating == null || floating.IsDisposed)
+                    floating = new FloatingSwitch(FloatingRequest, ExitFloatingMode);
+                floating.ApplyTheme();
+                SyncFloatingState(false);
+                floating.Reposition();
+                floating.Show();
+                floatingStatusTimer.Start();
+                Hide();
+            }
+            else
+            {
+                floatingStatusTimer.Stop();
+                if (floating != null && !floating.IsDisposed) floating.Hide();
+                Show();
+                Activate();
+            }
+            if (save)
+            {
+                try { ConfigStore.SaveFloating(ConfigPath, on); }
+                catch (Exception ex) { Log("保存悬浮窗设置失败：" + ex.Message); }
+            }
+        }
+
+        private void ExitFloatingMode()
+        {
+            try { BeginInvoke(new Action(delegate { if (!IsDisposed) SetFloatingMode(false); })); }
+            catch { if (!IsDisposed) SetFloatingMode(false); }
+        }
+
+        private void SyncFloatingState(bool animate = true)
+        {
+            if (floating == null || floating.IsDisposed || !floatingEnabled) return;
+            bool ok1 = internetCard != null && internetCard.IsCurrent;
+            bool ok2 = lanCard != null && lanCard.IsCurrent;
+            bool isLan = ok2 ? true : (!ok1 && statusCard != null && statusCard.Info.ModeKnown && !statusCard.Info.ModeIsDhcp);
+            floating.UpdateState(isLan, isLan ? ok2 : ok1, animate);
+        }
+
+        private void FloatingRequest(bool isLan)
+        {
+            if (busy || !floatingEnabled) return;
+            // 点击后先滑到目标侧并显示红色（未确认成功），切换完成后再按实际状态刷新绿/红
+            if (floating != null && !floating.IsDisposed) floating.UpdateState(isLan, false, true);
+            Application.DoEvents();
+            if (isLan) BtnLan_Click(null, EventArgs.Empty);
+            else BtnInternet_Click(null, EventArgs.Empty);
+            SyncFloatingState();
+        }
+
+        private void FloatingStatusTimer_Tick(object sender, EventArgs e)
+        {
+            if (busy || loading || !floatingEnabled || !IsHandleCreated) return;
+            try { RefreshStatus(); } catch { }
+        }
 
         private void BtnInternet_Click(object sender, EventArgs e)
         {

@@ -35,6 +35,7 @@ namespace IpWifiSwitcher
         public string Wifi2 = "";
         public bool ConflictCheck = true;
         public string Theme = "system";
+        public bool Floating = false;
         public Dictionary<string, WifiEntry> Internet = new Dictionary<string, WifiEntry>(StringComparer.Ordinal);
         public Dictionary<string, WifiEntry> Lan = new Dictionary<string, WifiEntry>(StringComparer.Ordinal);
 
@@ -150,6 +151,7 @@ namespace IpWifiSwitcher
                 else if (k == "Wifi2") s.Wifi2 = v;
                 else if (k == "ConflictCheck") s.ConflictCheck = v != "0" && !string.Equals(v, "false", StringComparison.OrdinalIgnoreCase);
                 else if (k == "Theme") s.Theme = NormalizeTheme(v);
+                else if (k == "Floating") s.Floating = v == "1" || string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
             }
             return s;
         }
@@ -312,6 +314,14 @@ namespace IpWifiSwitcher
             Save(configPath, s);
         }
 
+        // 只改悬浮窗开关键，不影响其他配置
+        public static void SaveFloating(string configPath, bool enabled)
+        {
+            Settings s = ReadConfigOnly(configPath);
+            s.Floating = enabled;
+            Save(configPath, s);
+        }
+
         // 保存时保留未知键与注释，只更新本程序认识的键；UTF-8 带 BOM，兼容旧版记事本。
         public static void Save(string configPath, Settings s)
         {
@@ -327,6 +337,7 @@ namespace IpWifiSwitcher
             values["Wifi2"] = s.Wifi2 ?? "";
             values["ConflictCheck"] = s.ConflictCheck ? "1" : "0";
             values["Theme"] = NormalizeTheme(s.Theme);
+            values["Floating"] = s.Floating ? "1" : "0";
             var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < lines.Count; i++)
             {
@@ -341,7 +352,7 @@ namespace IpWifiSwitcher
                 written.Add(key);
             }
             lines.RemoveAll(delegate(string x) { return x == null; });
-            foreach (string key in new string[] { "Adapter", "Wifi1", "Wifi2", "ConflictCheck", "Theme" })
+            foreach (string key in new string[] { "Adapter", "Wifi1", "Wifi2", "ConflictCheck", "Theme", "Floating" })
                 if (!written.Contains(key)) lines.Add(key + "=" + values[key]);
             string text = string.Join("\r\n", lines.ToArray()) + "\r\n";
             WriteAtomic(configPath, text);

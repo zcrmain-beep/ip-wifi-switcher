@@ -164,7 +164,7 @@ namespace IpWifiSwitcher
 
     internal static class UiKit
     {
-        public const string AppVersion = "v2.1.4";
+        public const string AppVersion = "v2.1.5";
         public static float DpiScale = 1f;
         public static string UiFamily = "Segoe UI";
         public static string CodeFamily = "Consolas";
@@ -687,6 +687,52 @@ namespace IpWifiSwitcher
             }
             if (ShowFocusRing)
                 UiKit.StrokeRound(g, UiKit.Inset(TrackRect, UiKit.SF(1.5f)), UiKit.SF(8.5f), p.Focus, UiKit.SF(2));
+        }
+    }
+
+    // 标题栏「悬浮窗模式」开关：与主题分段同高的胶囊 + 圆形滑块
+    internal sealed class FloatingToggle : ClickableControl
+    {
+        private bool _on;
+
+        public FloatingToggle()
+        {
+            AccessibleRole = AccessibleRole.CheckButton;
+            AccessibleName = "悬浮窗模式";
+            Height = UiKit.S(30);
+            Width = UiKit.S(52);
+            OnCard = true;
+        }
+
+        public bool On
+        {
+            get { return _on; }
+            set { if (_on != value) { _on = value; Invalidate(); } }
+        }
+
+        public void SetToolTip(ToolTip tip, string text)
+        {
+            try { tip.SetToolTip(this, text); } catch { }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            Palette p = ThemeManager.P;
+            g.Clear(CanvasColor);
+            RectangleF r = new RectangleF(UiKit.SF(0.5f), UiKit.SF(0.5f), Width - UiKit.SF(1), Height - UiKit.SF(1));
+            float rad = Height / 2f;
+            UiKit.FillRound(g, r, rad, _on ? p.AccentSoft : p.ModeFill);
+            if (Hover && Enabled && !_on) UiKit.FillRound(g, r, rad, p.HoverOverlay);
+            UiKit.StrokeRound(g, r, rad, _on ? p.Accent : p.BorderCard, UiKit.SF(1));
+
+            float d = Height - UiKit.SF(8);
+            float x = _on ? r.Right - UiKit.SF(4) - d : r.Left + UiKit.SF(4);
+            RectangleF knob = new RectangleF(x, r.Top + UiKit.SF(4), d, d);
+            Color knobColor = !Enabled ? p.TextDisabled : (_on ? p.Accent : p.TextSecondary);
+            UiKit.FillRound(g, knob, d / 2f, knobColor);
+            if (ShowFocusRing)
+                UiKit.StrokeRound(g, UiKit.Inset(r, UiKit.SF(2)), Math.Max(0f, rad - UiKit.SF(2)), p.Focus, UiKit.SF(2));
         }
     }
 

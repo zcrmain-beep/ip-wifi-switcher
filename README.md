@@ -5,18 +5,19 @@ Windows 下按「上网 / 局域网」两类预设一键切换 **IP 地址、DNS
 
 | 版本 | 目录 | 形态 | 运行要求 |
 |---|---|---|---|
-| **v2.1.4（推荐）** | `v2.1.0-gui/` | C# WinForms 单文件 exe（约 150 KB，无常驻进程） | Windows 10 / 11（自带 .NET Framework 4.x）；Windows 7 / 8.1 需先安装 .NET Framework 4.0 或更高版本 |
+| **v2.1.5（推荐）** | `v2.1.0-gui/` | C# WinForms 单文件 exe（约 155 KB，无常驻进程） | Windows 10 / 11（自带 .NET Framework 4.x）；Windows 7 / 8.1 需先安装 .NET Framework 4.0 或更高版本 |
 | **v1.0.0（命令行版）** | `v1.0.0-cli/` | PowerShell 控制台菜单 | Windows 8 / 8.1 / 10 / 11 + PowerShell 5.1（依赖 NetAdapter / NetTCPIP 模块） |
 
 两版共用同一套 `ip-config.ini` 与 `wifi-library.ini`。正式 ini 含明文 WiFi 密码，已被 `.gitignore` 忽略；首次运行时自动从同目录的 `*.example.ini` 脱敏模板复制生成。仓库只保留本 README、内置 F1 帮助与审计报告 `docs/AUDIT.md`，不附带分散的 txt 说明。
 界面视觉参照 DeepSeek Harness（DSH）的浅色 / 深色设计 token 重做：中性分层、细描边、统一圆角、系统字体与纯色状态标签；没有引入任何 UI 框架或第三方库，仍然是单文件 exe。
 
-## 界面（v2.1.4）
+## 界面（v2.1.5）
 
 ![深色界面](docs/screenshots/main-dark.png)
 
 - **浅色 / 深色 / 跟随系统** 三档外观，右上角切换，保存到 `ip-config.ini` 的 `Theme`。
 - 顶部状态卡：目标网卡、当前 WiFi、IPv4 模式、IPv4 地址 / DNS。
+- **悬浮窗模式**：颜色切换左侧的胶囊开关。开启后主窗口隐藏，桌面右下角（任务栏上方）只留一个药丸形悬浮开关：圆形滑块在左为上网、在右为局域网；**点击药丸任意位置切到另一侧**，已连上对应模式显示绿色，否则红色。**右键药丸直接退出悬浮模式并恢复主窗口**（不弹窗、进程继续运行）。状态保存到 `ip-config.ini` 的 `Floating`，重启后保持；悬浮期间每 5 秒自动刷新状态颜色。
 - **采集当前 WiFi 入库**：状态卡「当前 WiFi」右侧的 `+` 图标按钮，把当前已连接的 WiFi 按实际网络状态写入库：
   - 自动获取 IP（DHCP）→ `[INTERNET] 名字 | 密码`；手动静态 IP → `[LAN] 名字 | 密码 | IP | 子网掩码`。
   - 同名条目自动覆盖，并同步更新 ① / ② 绑定；密码优先读取系统明文配置，企业版 / 开放网络 / 加密密钥不可读时留空并日志提示。
@@ -59,6 +60,7 @@ Wifi1=Your-Office-WiFi      ; [INTERNET] 中的名字
 Wifi2=Your-Device-WiFi      ; [LAN] 中的名字
 ConflictCheck=1             ; 1=开启冲突探测，0=关闭
 Theme=system                ; light / dark / system
+Floating=0                  ; 1=启动时进入悬浮窗模式，0=常规主窗口
 ```
 
 ```ini
