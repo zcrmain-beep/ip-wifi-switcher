@@ -278,12 +278,14 @@ namespace IpWifiSwitcher
             _btnCancel = new TextButton();
             _btnCancel.Text = "取消";
             _btnCancel.Kind = TextButtonStyle.Outline;
+            _btnCancel.OnCard = true;
             _btnCancel.Height = UiKit.S(32);
             _btnCancel.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
 
             _btnConfirm = new TextButton();
             _btnConfirm.Text = _confirmText;
             _btnConfirm.Kind = TextButtonStyle.Danger;
+            _btnConfirm.OnCard = true;
             _btnConfirm.Height = UiKit.S(32);
             _btnConfirm.Click += delegate { DialogResult = DialogResult.Yes; Close(); };
 
@@ -311,6 +313,25 @@ namespace IpWifiSwitcher
         {
             base.OnResize(e);
             LayoutChildren();
+            ApplyRoundRegion();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ApplyRoundRegion();
+        }
+
+        // 无标题栏浮层：把窗体本身裁成圆角，避免四角出现矩形直角残留
+        private void ApplyRoundRegion()
+        {
+            if (!IsHandleCreated || Width <= 0 || Height <= 0) return;
+            using (GraphicsPath path = UiKit.RoundRect(new RectangleF(0, 0, Width, Height), UiKit.S(20)))
+            {
+                Region old = Region;
+                Region = new Region(path);
+                if (old != null) old.Dispose();
+            }
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -330,9 +351,8 @@ namespace IpWifiSwitcher
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Palette p = ThemeManager.P;
-            g.Clear(p.Back);
+            g.Clear(p.Surface);
             RectangleF card = new RectangleF(UiKit.SF(0.5f), UiKit.SF(0.5f), Width - UiKit.SF(1), Height - UiKit.SF(1));
-            UiKit.FillRound(g, card, UiKit.SF(20), p.Surface);
             UiKit.StrokeRound(g, card, UiKit.SF(20), p.BorderCard, UiKit.SF(1));
 
             int pad = UiKit.S(24);
