@@ -2,6 +2,8 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -9,9 +11,12 @@ namespace IpWifiSwitcher
 {
     // 药丸形无边框浮层：左=上网，右=局域网；绿色=已连上，红色=未连上/失败；
     // 左键短按切换另一侧，长按可拖动（限制在主显示器工作区），右键直接退出悬浮模式。
+    // 采用分层窗口（32bppARGB + UpdateLayeredWindow）逐像素 Alpha 合成，保证圆角与圆形边缘平滑无锯齿。
     internal sealed class FloatingSwitch : Form
     {
         private const int HoldMs = 250;
+        private const int PadLogical = 2; // 窗口四周留白，避免抗锯齿边缘被裁切
+
         private readonly Action<bool> _onToggle;
         private readonly Action _onExit;
         private readonly Timer _anim;
@@ -28,6 +33,29 @@ namespace IpWifiSwitcher
         private Point _downLocation;
         private Point? _customPos;
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BLENDFUNCTION
+        {
+            public byte BlendOp;
+            public byte BlendFlags;
+            public byte SourceConstantAlpha;
+            public byte AlphaFormat;
+        }
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref Point pptDst,
+            ref Size psize, IntPtr hdcSrc, ref Point pptSrc, uint crKey, ref BLENDFUNCTION pblend, uint dwFlags);
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern IntPtr GetDC(IntPtr hwnd);
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        private static extern bool DeleteDC(IntPtr hdc);
+
         public FloatingSwitch(Action<bool> onToggle, Action onExit, Point? initialPos = null)
         {
             UiKit.Initialize();
@@ -41,7 +69,7 @@ namespace IpWifiSwitcher
             AutoScaleMode = AutoScaleMode.None;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(UiKit.S(52), UiKit.S(22));
+            ClientSize = new Size(UiKit.S(52 + PadLogical * 2), UiKit.S(22 + PadLogical * 2));
             AccessibleRole = AccessibleRole.PushButton;
             AccessibleName = "上网 / 局域网悬浮切换";
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
@@ -64,7 +92,6 @@ namespace IpWifiSwitcher
             _holdTimer.Interval = HoldMs;
             _holdTimer.Tick += HoldTimer_Tick;
 
-            ApplyRoundRegion();
             Reposition(_customPos);
             SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
         }
@@ -75,8 +102,9 @@ namespace IpWifiSwitcher
             {
                 CreateParams cp = base.CreateParams;
                 const int WS_EX_TOOLWINDOW = 0x00000080;
+                const int WS_EX_LAYERED = 0x00080000;
                 const int WS_EX_NOACTIVATE = 0x08000000;
-                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE;
                 return cp;
             }
         }
@@ -85,14 +113,26 @@ namespace IpWifiSwitcher
 
         public void ApplyTheme()
         {
-            BackColor = ThemeManager.P.Surface;
-            Invalidate();
+            RenderLayer();
         }
+
+        private RectangleF PillRect
+        {
+            get
+            {
+                float pad = UiKit.SF(PadLogical);
+                return new RectangleF(pad, pad, Width - pad * 2f, Height - pad * 2f);
+            }
+        }
+
+        private float KnobD { get { return UiKit.SF(18); } }
+        private float KnobLeft { get { return PillRect.Left + UiKit.SF(2); } }
+        private float KnobRight { get { return PillRect.Right - UiKit.SF(2) - KnobD; } }
 
         private Point ClampToWorkArea(Point p)
         {
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            int margin = UiKit.S(2);
+            int margin = UiKit.S(1);
             int x = Math.Max(wa.Left + margin, Math.Min(p.X, wa.Right - Width - margin));
             int y = Math.Max(wa.Top + margin, Math.Min(p.Y, wa.Bottom - Height - margin));
             return new Point(x, y);
@@ -104,18 +144,14 @@ namespace IpWifiSwitcher
             if (!pos.HasValue)
             {
                 Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-                Point p = new Point(wa.Right - Width - UiKit.S(20), wa.Bottom - Height - UiKit.S(18));
-                Location = ClampToWorkArea(p);
+                Location = ClampToWorkArea(new Point(wa.Right - Width - UiKit.S(18), wa.Bottom - Height - UiKit.S(16)));
             }
             else
             {
                 Location = ClampToWorkArea(pos.Value);
             }
+            RenderLayer();
         }
-
-        private float KnobD { get { return UiKit.SF(18); } }
-        private float KnobLeft { get { return UiKit.SF(2); } }
-        private float KnobRight { get { return Width - UiKit.SF(2) - KnobD; } }
 
         public void UpdateState(bool isLan, bool ok, bool animate)
         {
@@ -133,7 +169,7 @@ namespace IpWifiSwitcher
                 _anim.Start();
             }
             AccessibleName = (isLan ? "局域网模式" : "上网模式") + (ok ? "，已连接" : "，未连接");
-            Invalidate();
+            RenderLayer();
         }
 
         private void Anim_Tick(object sender, EventArgs e)
@@ -148,7 +184,7 @@ namespace IpWifiSwitcher
             {
                 _knob += diff * 0.32f;
             }
-            Invalidate();
+            RenderLayer();
         }
 
         private void HoldTimer_Tick(object sender, EventArgs e)
@@ -163,7 +199,7 @@ namespace IpWifiSwitcher
             _dragging = true;
             _pressed = false;
             try { Capture = true; } catch { }
-            Invalidate();
+            RenderLayer();
         }
 
         private void MoveWithMouse()
@@ -172,6 +208,7 @@ namespace IpWifiSwitcher
             Point p = new Point(_downLocation.X + cur.X - _downScreen.X,
                                 _downLocation.Y + cur.Y - _downScreen.Y);
             Location = ClampToWorkArea(p);
+            RenderLayer();
         }
 
         private void DisplaySettingsChanged(object sender, EventArgs e)
@@ -179,33 +216,80 @@ namespace IpWifiSwitcher
             try { Reposition(_customPos); } catch { }
         }
 
-        private void ApplyRoundRegion()
+        // 用 32 位 ARGB 位图 + 逐像素 Alpha 更新分层窗口，避免 Region 硬裁剪带来的锯齿
+        private void RenderLayer()
         {
-            if (Width <= 0 || Height <= 0) return;
-            using (GraphicsPath path = UiKit.RoundRect(new RectangleF(0, 0, Width, Height), Height / 2f))
+            if (!IsHandleCreated || Width <= 0 || Height <= 0) return;
+            Palette p = ThemeManager.P;
+            using (var bmp = new Bitmap(Width, Height, PixelFormat.Format32bppArgb))
             {
-                Region old = Region;
-                Region = new Region(path);
-                if (old != null) old.Dispose();
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.CompositingMode = CompositingMode.SourceOver;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.Clear(Color.Transparent);
+
+                    RectangleF pill = PillRect;
+                    float sw = UiKit.SF(1);
+                    RectangleF track = UiKit.Inset(pill, sw / 2f);
+                    float trackRad = track.Height / 2f;
+                    Color trackFill = _ok ? p.SuccessSoft : p.DangerSoft;
+                    Color accent = _ok ? p.Success : p.Danger;
+                    UiKit.FillRound(g, track, trackRad, trackFill);
+                    UiKit.StrokeRound(g, track, trackRad, accent, sw);
+
+                    float d = KnobD;
+                    float x = _anim.Enabled ? _knob : _target;
+                    // 圆形在药丸内严格垂直居中，上下缝隙完全相等
+                    float y = pill.Top + (pill.Height - d) / 2f;
+                    RectangleF knob = new RectangleF(x, y, d, d);
+                    UiKit.FillRound(g, knob, d / 2f, accent);
+                    if (_hover && !_pressed && !_dragging)
+                        UiKit.FillRound(g, knob, d / 2f, Color.FromArgb(28, 255, 255, 255));
+                }
+
+                IntPtr screenDc = GetDC(IntPtr.Zero);
+                IntPtr memDc = CreateCompatibleDC(screenDc);
+                IntPtr oldBmp = IntPtr.Zero;
+                try
+                {
+                    oldBmp = SelectObject(memDc, bmp.GetHbitmap(Color.Transparent));
+                    Point dst = Location;
+                    Size sz = Size;
+                    Point src = Point.Empty;
+                    var blend = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
+                    UpdateLayeredWindow(Handle, screenDc, ref dst, ref sz, memDc, ref src, 0, ref blend, 0x00000001);
+                }
+                finally
+                {
+                    if (oldBmp != IntPtr.Zero)
+                    {
+                        IntPtr curBmp = SelectObject(memDc, oldBmp);
+                        if (curBmp != IntPtr.Zero) DeleteObject(curBmp);
+                    }
+                    DeleteDC(memDc);
+                    ReleaseDC(IntPtr.Zero, screenDc);
+                }
             }
         }
+
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        private static extern bool DeleteObject(IntPtr hObject);
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            ApplyRoundRegion();
-            if (_anim == null) return;
-            _knob = _target;
+            RenderLayer();
         }
 
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            ApplyRoundRegion();
             if (_anim == null) return;
             _target = _isLan ? KnobRight : KnobLeft;
             if (!_anim.Enabled) _knob = _target;
-            Invalidate();
+            RenderLayer();
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -224,7 +308,7 @@ namespace IpWifiSwitcher
                 _downScreen = Control.MousePosition;
                 _downLocation = Location;
                 _holdTimer.Start();
-                Invalidate();
+                RenderLayer();
             }
             base.OnMouseDown(e);
         }
@@ -253,7 +337,7 @@ namespace IpWifiSwitcher
             _holdCandidate = false;
             _pressed = false;
             try { if (Capture) Capture = false; } catch { }
-            Invalidate();
+            RenderLayer();
             if (e.Button != MouseButtons.Left) return;
             if (wasDragging)
             {
@@ -268,7 +352,7 @@ namespace IpWifiSwitcher
         {
             base.OnMouseEnter(e);
             _hover = true;
-            Invalidate();
+            RenderLayer();
         }
 
         protected override void OnMouseLeave(EventArgs e)
@@ -277,29 +361,7 @@ namespace IpWifiSwitcher
             if (_dragging) return;
             _hover = false;
             _pressed = false;
-            Invalidate();
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            Palette p = ThemeManager.P;
-            g.Clear(p.Surface);
-
-            RectangleF r = new RectangleF(UiKit.SF(0.5f), UiKit.SF(0.5f), Width - UiKit.SF(1), Height - UiKit.SF(1));
-            float rad = r.Height / 2f;
-            Color trackFill = _ok ? p.SuccessSoft : p.DangerSoft;
-            Color accent = _ok ? p.Success : p.Danger;
-            UiKit.FillRound(g, r, rad, trackFill);
-            UiKit.StrokeRound(g, r, rad, accent, UiKit.SF(1));
-
-            float d = KnobD;
-            float x = _anim.Enabled ? _knob : _target;
-            RectangleF knob = new RectangleF(x, r.Top + UiKit.SF(2), d, d);
-            UiKit.FillRound(g, knob, d / 2f, accent);
-            if (_hover && !_pressed && !_dragging)
-                UiKit.FillRound(g, knob, d / 2f, Color.FromArgb(28, 255, 255, 255));
+            RenderLayer();
         }
 
         protected override void Dispose(bool disposing)
