@@ -44,6 +44,29 @@ namespace IpWifiSwitcher
             public byte AlphaFormat;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFOHEADER
+        {
+            public uint biSize;
+            public int biWidth;
+            public int biHeight;
+            public ushort biPlanes;
+            public ushort biBitCount;
+            public uint biCompression;
+            public uint biSizeImage;
+            public int biXPelsPerMeter;
+            public int biYPelsPerMeter;
+            public uint biClrUsed;
+            public uint biClrImportant;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFO
+        {
+            public BITMAPINFOHEADER bmiHeader;
+            public uint bmiColors;
+        }
+
         [DllImport("user32.dll", ExactSpelling = true)]
         private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref Point pptDst,
             ref Size psize, IntPtr hdcSrc, ref Point pptSrc, uint crKey, ref BLENDFUNCTION pblend, uint dwFlags);
@@ -57,6 +80,11 @@ namespace IpWifiSwitcher
         private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
         [DllImport("gdi32.dll", ExactSpelling = true)]
         private static extern bool DeleteDC(IntPtr hdc);
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFO pbmi, uint usage,
+            out IntPtr ppvBits, IntPtr hSection, uint offset);
+        [DllImport("gdi32.dll", ExactSpelling = true)]
+        private static extern bool DeleteObject(IntPtr hObject);
 
         public FloatingSwitch(Action<bool> onToggle, Action onExit, Point? initialPos = null)
         {
@@ -255,34 +283,53 @@ namespace IpWifiSwitcher
                         UiKit.FillRound(g, knob, d / 2f, Color.FromArgb(28, 255, 255, 255));
                 }
 
+                BitmapData data = bmp.LockBits(new Rectangle(0, 0, Width, Height),
+                    ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
                 IntPtr screenDc = GetDC(IntPtr.Zero);
                 IntPtr memDc = CreateCompatibleDC(screenDc);
-                IntPtr oldBmp = IntPtr.Zero;
+                IntPtr dib = IntPtr.Zero, dibBits = IntPtr.Zero, oldBmp = IntPtr.Zero;
                 try
                 {
-                    // 必须用无参 GetHbitmap() 保留 32 位 Alpha；带 Color 参数的重载会把透明区填成不透明底色
-                    oldBmp = SelectObject(memDc, bmp.GetHbitmap());
+                    var bi = new BITMAPINFO();
+                    bi.bmiHeader.biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER));
+                    bi.bmiHeader.biWidth = Width;
+                    bi.bmiHeader.biHeight = -Height; // 自上而下
+                    bi.bmiHeader.biPlanes = 1;
+                    bi.bmiHeader.biBitCount = 32;
+                    bi.bmiHeader.biCompression = 0;
+                    dib = CreateDIBSection(memDc, ref bi, 0, out dibBits, IntPtr.Zero, 0);
+                    if (dib == IntPtr.Zero || dibBits == IntPtr.Zero) return;
+
+                    // ULW_ALPHA 要求源位图 RGB 已按 Alpha 预乘，否则透明像素的非零 RGB 会漏出白/灰框
+                    byte[] buf = new byte[data.Stride * Height];
+                    Marshal.Copy(data.Scan0, buf, 0, buf.Length);
+                    for (int i = 0; i < buf.Length; i += 4)
+                    {
+                        int a = buf[i + 3];
+                        buf[i] = (byte)(buf[i] * a / 255);
+                        buf[i + 1] = (byte)(buf[i + 1] * a / 255);
+                        buf[i + 2] = (byte)(buf[i + 2] * a / 255);
+                    }
+                    Marshal.Copy(buf, 0, dibBits, buf.Length);
+
+                    oldBmp = SelectObject(memDc, dib);
                     Point dst = Location;
                     Size sz = Size;
                     Point src = Point.Empty;
                     var blend = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
-                    UpdateLayeredWindow(Handle, screenDc, ref dst, ref sz, memDc, ref src, 0, ref blend, 0x00000001);
+                    // ULW_ALPHA = 0x2（0x1 是 ULW_COLORKEY，会忽略 Alpha 通道导致透明区变成不透明白框）
+                    UpdateLayeredWindow(Handle, screenDc, ref dst, ref sz, memDc, ref src, 0, ref blend, 0x00000002);
                 }
                 finally
                 {
-                    if (oldBmp != IntPtr.Zero)
-                    {
-                        IntPtr curBmp = SelectObject(memDc, oldBmp);
-                        if (curBmp != IntPtr.Zero) DeleteObject(curBmp);
-                    }
+                    if (oldBmp != IntPtr.Zero) SelectObject(memDc, oldBmp);
+                    bmp.UnlockBits(data);
+                    if (dib != IntPtr.Zero) DeleteObject(dib);
                     DeleteDC(memDc);
                     ReleaseDC(IntPtr.Zero, screenDc);
                 }
             }
         }
-
-        [DllImport("gdi32.dll", ExactSpelling = true)]
-        private static extern bool DeleteObject(IntPtr hObject);
 
         protected override void OnHandleCreated(EventArgs e)
         {
