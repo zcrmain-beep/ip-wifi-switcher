@@ -15,7 +15,7 @@ Windows 下按「上网 / 局域网」两类预设一键切换 **IP 地址、DNS
 
 - **推荐（v2.2.2 压缩包）**：[ip-wifi-switcher-v2.2.2.zip](https://github.com/zcrmain-beep/ip-wifi-switcher/releases/download/v2.2.2/ip-wifi-switcher-v2.2.2.zip) —— 内含 `IP切换.exe`、`ip-config.example.ini`、`wifi-library.example.ini`、`一键切换IP.bat` 与本文件，解压后双击 `IP切换.exe` 即可（首次运行自动从模板生成正式 ini）。
 - 所有版本：[GitHub Releases](https://github.com/zcrmain-beep/ip-wifi-switcher/releases)
-- 许可：自 v2.2.2 起为 [CC BY-NC-SA 4.0](LICENSE)（禁止商用）；v2.2.1 及更早版本为 MIT。
+- 许可：自 v2.2.2 起为 [CC BY-NC-SA 4.0](LICENSE)（署名 / 禁止商用 / 相同方式共享，Copyright © 2026 zcrmain-beep）；v2.2.1 及更早版本曾以 MIT 发布，已发布副本仍按 MIT 有效。
 
 ## 界面（v2.2.2）
 
