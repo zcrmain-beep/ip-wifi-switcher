@@ -166,8 +166,10 @@ namespace IpWifiSwitcher
             Controls.Add(settingsCard);
 
             logCard = new LogCard();
-            logCard.EditButton.TabIndex = 8;
-            logCard.HelpButton.TabIndex = 9;
+            logCard.ClearButton.TabIndex = 8;
+            logCard.EditButton.TabIndex = 9;
+            logCard.HelpButton.TabIndex = 10;
+            logCard.ClearButton.Click += ClearLog_Click;
             logCard.EditButton.Click += EditLib_Click;
             logCard.HelpButton.Click += Help_Click;
             Controls.Add(logCard);
@@ -588,6 +590,7 @@ namespace IpWifiSwitcher
             refreshButton.Enabled = !busy;
             logCard.EditButton.Enabled = !busy;
             logCard.HelpButton.Enabled = !busy;
+            logCard.ClearButton.Enabled = !busy;
             themeSeg.Enabled = !busy;
             floatingToggle.Enabled = !busy;
             statusCard.CaptureButton.Enabled = !busy && cfgOk && !string.IsNullOrEmpty(statusCard.Info.WifiValue)
@@ -904,6 +907,12 @@ namespace IpWifiSwitcher
                 if (!string.IsNullOrEmpty(cap.DnsNote)) Log(cap.DnsNote);
             }
             catch (Exception ex) { Log("采集当前 WiFi 失败：" + ex.Message); }
+        }
+
+        private void ClearLog_Click(object sender, EventArgs e)
+        {
+            if (busy) return;
+            logCard.Box.Clear();
         }
 
         private void EditLib_Click(object sender, EventArgs e)

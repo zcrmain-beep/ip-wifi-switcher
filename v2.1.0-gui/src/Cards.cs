@@ -312,6 +312,7 @@ namespace IpWifiSwitcher
     internal sealed class LogCard : ThemedBase
     {
         public readonly TextBox Box;
+        public readonly TextButton ClearButton;
         public readonly TextButton EditButton;
         public readonly TextButton HelpButton;
 
@@ -329,6 +330,13 @@ namespace IpWifiSwitcher
             Box.ForeColor = ThemeManager.P.TextSecondary;
             Box.HandleCreated += delegate { NativeTheme.ApplyScrollTheme(Box.Handle, ThemeManager.IsDark); };
 
+            ClearButton = new TextButton();
+            ClearButton.OnCard = true;
+            ClearButton.Kind = TextButtonStyle.Outline;
+            ClearButton.Text = "清空日志";
+            ClearButton.AccessibleName = "清空日志";
+            ClearButton.Height = UiKit.S(28);
+
             EditButton = new TextButton();
             EditButton.OnCard = true;
             EditButton.Kind = TextButtonStyle.Outline;
@@ -344,6 +352,7 @@ namespace IpWifiSwitcher
             HelpButton.Height = UiKit.S(28);
 
             Controls.Add(Box);
+            Controls.Add(ClearButton);
             Controls.Add(EditButton);
             Controls.Add(HelpButton);
         }
@@ -384,6 +393,8 @@ namespace IpWifiSwitcher
             HelpButton.Bounds = new Rectangle(ClientSize.Width - padX - helpW, btnY, helpW, btnH);
             int editW = EditButton.PreferredWidth();
             EditButton.Bounds = new Rectangle(HelpButton.Left - gap - editW, btnY, editW, btnH);
+            int clearW = ClearButton.PreferredWidth();
+            ClearButton.Bounds = new Rectangle(EditButton.Left - gap - clearW, btnY, clearW, btnH);
             int boxH = Math.Max(UiKit.S(20), ClientSize.Height - headerH - UiKit.S(12));
             Box.Bounds = new Rectangle(padX, headerH, Math.Max(0, ClientSize.Width - 2 * padX), boxH);
         }

@@ -5,13 +5,13 @@ Windows 下按「上网 / 局域网」两类预设一键切换 **IP 地址、DNS
 
 | 版本 | 目录 | 形态 | 运行要求 |
 |---|---|---|---|
-| **v2.2.0（推荐）** | `v2.1.0-gui/` | C# WinForms 单文件 exe（约 160 KB，无常驻进程） | Windows 10 / 11（自带 .NET Framework 4.x）；Windows 7 / 8.1 需先安装 .NET Framework 4.0 或更高版本 |
+| **v2.2.1（推荐）** | `v2.1.0-gui/` | C# WinForms 单文件 exe（约 160 KB，无常驻进程） | Windows 10 / 11（自带 .NET Framework 4.x）；Windows 7 / 8.1 需先安装 .NET Framework 4.0 或更高版本 |
 | **v1.0.0（命令行版）** | `v1.0.0-cli/` | PowerShell 控制台菜单 | Windows 8 / 8.1 / 10 / 11 + PowerShell 5.1（依赖 NetAdapter / NetTCPIP 模块） |
 
 两版共用同一套 `ip-config.ini` 与 `wifi-library.ini`。正式 ini 含明文 WiFi 密码，已被 `.gitignore` 忽略；首次运行时自动从同目录的 `*.example.ini` 脱敏模板复制生成。仓库只保留本 README、内置 F1 帮助与审计报告 `docs/AUDIT.md`，不附带分散的 txt 说明。
 界面视觉参照 DeepSeek Harness（DSH）的浅色 / 深色设计 token 重做：中性分层、细描边、统一圆角、系统字体与纯色状态标签；没有引入任何 UI 框架或第三方库，仍然是单文件 exe。
 
-## 界面（v2.2.0）
+## 界面（v2.2.1）
 
 ![深色界面](docs/screenshots/main-dark.png)
 
@@ -25,6 +25,7 @@ Windows 下按「上网 / 局域网」两类预设一键切换 **IP 地址、DNS
 - **上网模式 / 局域网模式** 两张卡片点一下即切换；已经处于的状态会标「当前」。
 - **连接设置**：上网 WiFi、局域网 WiFi、目标网卡在下拉里选择即保存；IP 冲突检测为开关。
 - 活动日志显示过程、失败原因与回滚结果；点「**管理 WiFi 库…**」打开内置管理窗口，不再需要外部记事本。
+- 「清空日志」按钮位于「管理 WiFi 库…」左侧，直接清空日志文本，无二次确认。
 - **内置 WiFi 库管理**：分组列出所有上网 / 局域网 WiFi，支持新增、编辑、删除、密码掩码与显示切换、设置 ① / ② 绑定、导出备份、从文件导入；每行带「复制 / 清空」按钮，IP 与掩码为四段独立输入框（只读 `.` 分隔，支持连续输入 `19216800063` 或粘贴自动拆分、按 `.`/`Tab` 提前跳段、每段 0–255 校验），新增局域网默认 `192.168.0.64 / 255.255.255.0`。点「完成」时原子写回 `wifi-library.ini` 与 `ip-config.ini` 并刷新主窗口；全库重复局域网 IP 会拦截保存，文件在打开期间被外部修改会提示覆盖或重新加载。
 - 管理窗口预览：[深色](docs/screenshots/library-dark.png) · [浅色](docs/screenshots/library-light.png)
 - 快捷键：`Enter` / `Space` 触发，方向键切换外观与下拉，`Esc` 关闭，`F1` 帮助，`F5` 刷新。
